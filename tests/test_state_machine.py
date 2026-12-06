@@ -1,0 +1,132 @@
+"""Unit tests for Clover state machine: 16-dir look, hysteresis, errors, and priority."""
+
+from __future__ import annotations
+
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from clover_pet.state_machine import (  # noqa: E402
+    REVIEW_HOLD_SECONDS,
+    TASK_FAILED_HOLD_SECONDS,
+    TOOL_FLINCH_SECONDS,
+    CloverStateMachine,
+    compute_look_sector,
+)
+
+
+class StateMachineTests(unittest.TestCase):
+    def test_16_direction_sectors_clockwise_from_up(self) -> None:
+        self.assertEqual(compute_look_sector(0, -100), 0)    # 0 deg: straight up
+        self.assertEqual(compute_look_sector(41, -100), 1)   # ~22.3 deg
+        self.assertEqual(compute_look_sector(100, -100), 2)  # 45 deg: up-right
+        self.assertEqual(compute_look_sector(100, 0), 4)     # 90 deg: right
+        self.assertEqual(compute_look_sector(100, 100), 6)   # 135 deg: down-right
+        self.assertEqual(compute_look_sector(0, 100), 8)     # 180 deg: down
+        self.assertEqual(compute_look_sector(-100, 100), 10) # 225 deg: down-left
+        self.assertEqual(compute_look_sector(-100, 0), 12)   # 270 deg: left
+        self.assertEqual(compute_look_sector(-100, -100), 14) # 315 deg: up-left
+        self.assertEqual(compute_look_sector(-10, -100), 0)  # wraps cleanly near 354 deg
+
+    def test_idle_look_close_pointer_hysteresis(self) -> None:
+        sm = CloverStateMachine(close_enter_px=55.0, close_exit_px=70.0)
+        # Starts idle when cursor is very close
+        d0 = sm.step(10, 0, now=1.0)
+        self.assertEqual(d0.animation_name, "idle")
+
+        # Inside hysteresis band (60px < 70px exit): stays idle
+        d1 = sm.step(60, 0, now=1.1)
+        self.assertEqual(d1.animation_name, "idle")
+
+        # Moves beyond exit threshold (100px >= 70px): starts looking right (sector 4)
+        d2 = sm.step(100, 0, now=1.2)
+        self.assertEqual(d2.animation_name, "look_4")
+
+        # Moves back to 60px (> 55px enter): keeps looking without jitter
+        d3 = sm.step(60, 0, now=1.3)
+        self.assertEqual(d3.animation_name, "look_4")
+
+        # Moves close (40px <= 55px): returns to idle
+        d4 = sm.step(40, 0, now=1.4)
+        self.assertEqual(d4.animation_name, "idle")
+
+    def test_recoverable_tool_error_vs_actual_task_failure(self) -> None:
+        sm = CloverStateMachine()
+        # Agent starts working and hits a failing tool call
+        sm.handle_hook_event({"hookEventName": "PreInvocation", "conversationId": "c1"}, now=10.0)
+        self.assertEqual(sm.step(200, 0, now=10.1).animation_name, "working")
+
+        sm.handle_hook_event(
+            {"hookEventName": "PostToolUse", "conversationId": "c1", "toolCall": {"name": "run_command"}, "error": "exit status 1"},
+            now=11.0,
+        )
+        self.assertEqual(sm.step(200, 0, now=11.1).animation_name, "failed")
+
+        # Agent recovers via next PreInvocation before or after flinch window
+        sm.handle_hook_event({"hookEventName": "PreInvocation", "conversationId": "c1"}, now=11.3)
+        self.assertEqual(sm.step(200, 0, now=11.4).animation_name, "working")
+
+        # Even if no immediate PreInvocation follows, tool_flinch auto-recovers to working
+        sm.handle_hook_event(
+            {"hookEventName": "PostToolUse", "conversationId": "c1", "toolCall": {"name": "read_file"}, "error": "ENOENT"},
+            now=12.0,
+        )
+        self.assertEqual(sm.step(200, 0, now=12.0 + TOOL_FLINCH_SECONDS + 0.1).animation_name, "working")
+
+        # Clean turn completion -> review, then idle
+        sm.handle_hook_event(
+            {"hookEventName": "Stop", "conversationId": "c1", "terminationReason": "NO_TOOL_CALL", "error": ""},
+            now=14.0,
+        )
+        self.assertEqual(sm.step(200, 0, now=14.5).animation_name, "review")
+        self.assertEqual(sm.step(200, 0, now=14.0 + REVIEW_HOLD_SECONDS + 0.1).animation_name, "look_4")
+
+        # Actual task failure at Stop -> sustained failed state for TASK_FAILED_HOLD_SECONDS
+        sm.handle_hook_event(
+            {"hookEventName": "Stop", "conversationId": "c1", "terminationReason": "ERROR", "error": "Execution failed"},
+            now=30.0,
+        )
+        self.assertEqual(sm.step(200, 0, now=35.0).animation_name, "failed")
+        self.assertEqual(sm.step(200, 0, now=30.0 + TASK_FAILED_HOLD_SECONDS + 0.1).animation_name, "look_4")
+
+    def test_waiting_for_ask_question_and_multi_conversation_priority(self) -> None:
+        sm = CloverStateMachine()
+        sm.handle_hook_event({"hookEventName": "PreInvocation", "conversationId": "c1"}, now=1.0)
+        sm.handle_hook_event(
+            {"hookEventName": "PreToolUse", "conversationId": "c2", "toolCall": {"name": "ask_question"}},
+            now=2.0,
+        )
+        # c2 waiting has higher priority than c1 working
+        self.assertEqual(sm.step(200, 0, now=2.1).animation_name, "waiting")
+
+        # Once user answers c2, c1 working takes over
+        sm.handle_hook_event(
+            {"hookEventName": "PostToolUse", "conversationId": "c2", "toolCall": {"name": "ask_question"}, "error": ""},
+            now=3.0,
+        )
+        sm.handle_hook_event(
+            {"hookEventName": "Stop", "conversationId": "c2", "terminationReason": "NO_TOOL_CALL", "error": ""},
+            now=3.2,
+        )
+        self.assertEqual(sm.step(200, 0, now=3.3).animation_name, "working")
+
+    def test_drag_direction_and_manual_one_shot_return(self) -> None:
+        sm = CloverStateMachine()
+        sm.set_dragging(True, dx=-5.0, now=1.0)
+        self.assertEqual(sm.step(200, 0, now=1.1).animation_name, "run_left")
+        sm.set_dragging(True, dx=6.0, now=1.2)
+        self.assertEqual(sm.step(200, 0, now=1.3).animation_name, "run_right")
+        sm.set_dragging(False, now=1.4)
+        self.assertEqual(sm.step(200, 0, now=1.5).animation_name, "look_4")
+
+        # Wave plays 2 cycles (2 * 700 ms = 1.40 s) then returns to auto
+        sm.trigger_preview("wave", now=5.0)
+        self.assertEqual(sm.step(200, 0, now=5.1).animation_name, "wave")
+        self.assertEqual(sm.step(200, 0, now=6.35).animation_name, "wave")
+        self.assertEqual(sm.step(200, 0, now=6.45).animation_name, "look_4")
+
+
+if __name__ == "__main__":
+    unittest.main()

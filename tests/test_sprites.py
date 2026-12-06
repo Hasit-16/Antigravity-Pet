@@ -1,0 +1,86 @@
+"""Unit tests for Clover sprite sheet slicing and premultiplied BGRA conversion."""
+
+from __future__ import annotations
+
+import sys
+import unittest
+from pathlib import Path
+
+from PIL import Image
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from clover_pet.config import default_sprite_path  # noqa: E402
+from clover_pet.sprites import (  # noqa: E402
+    ANIMATION_SPECS,
+    LOOK_DIRECTIONS,
+    SpriteSheet,
+    resolve_frame_index,
+    rgba_to_premultiplied_bgra,
+)
+
+
+class SpriteSheetTests(unittest.TestCase):
+    def test_premultiplied_bgra_conversion(self) -> None:
+        # Pixel 1: fully transparent (RGB must zero out); Pixel 2: 50% alpha red; Pixel 3: opaque blue
+        rgba = bytes([200, 100, 50, 0, 255, 0, 0, 128, 10, 20, 30, 255])
+        bgra = rgba_to_premultiplied_bgra(rgba)
+        self.assertEqual(bgra[0:4], bytes([0, 0, 0, 0]))
+        self.assertEqual(bgra[4:8], bytes([0, 0, 128, 128]))
+        self.assertEqual(bgra[8:12], bytes([30, 20, 10, 255]))
+
+    def test_slice_clover_sheet_all_animations_and_16_looks(self) -> None:
+        sprite_path = default_sprite_path()
+        self.assertTrue(sprite_path.exists(), f"Missing sprite sheet at {sprite_path}")
+
+        sheet = SpriteSheet.load(sprite_path, target_width=128, target_height=139)
+        self.assertEqual(sheet.frame_width, 128)
+        self.assertEqual(sheet.frame_height, 139)
+        self.assertEqual(len(sheet.look_poses), LOOK_DIRECTIONS)
+
+        for name, spec in ANIMATION_SPECS.items():
+            frames = sheet.animations[name]
+            self.assertEqual(len(frames), spec.frame_count)
+            for idx, frame in enumerate(frames):
+                self.assertEqual(len(frame.rgba), 128 * 139 * 4)
+                self.assertEqual(len(frame.premultiplied_bgra), 128 * 139 * 4)
+                img = Image.frombytes("RGBA", (128, 139), frame.rgba)
+                self.assertIsNotNone(img.getbbox(), f"Empty frame in {name}[{idx}]")
+
+        for sector, pose in enumerate(sheet.look_poses):
+            img = Image.frombytes("RGBA", (128, 139), pose.rgba)
+            self.assertIsNotNone(img.getbbox(), f"Empty look pose {sector}")
+
+    def test_exact_frame_durations_and_last_frame_loop_delay(self) -> None:
+        expected = {
+            "idle": (280, 110, 110, 140, 140, 320),
+            "run_right": (120, 120, 120, 120, 120, 120, 120, 220),
+            "run_left": (120, 120, 120, 120, 120, 120, 120, 220),
+            "wave": (140, 140, 140, 280),
+            "jump": (140, 140, 140, 140, 280),
+            "failed": (140, 140, 140, 140, 140, 140, 140, 240),
+            "waiting": (150, 150, 150, 150, 150, 260),
+            "working": (120, 120, 120, 120, 120, 220),
+            "review": (150, 150, 150, 150, 150, 280),
+        }
+        for name, durations in expected.items():
+            self.assertEqual(ANIMATION_SPECS[name].frame_durations_ms, durations)
+
+        # Idle: 280 + 110 + 110 + 140 + 140 + 320 = 1100 ms
+        idle = ANIMATION_SPECS["idle"]
+        self.assertEqual(resolve_frame_index(idle, 0.000), 0)
+        self.assertEqual(resolve_frame_index(idle, 0.279), 0)
+        self.assertEqual(resolve_frame_index(idle, 0.280), 1)
+        self.assertEqual(resolve_frame_index(idle, 0.390), 2)
+        self.assertEqual(resolve_frame_index(idle, 0.500), 3)
+        self.assertEqual(resolve_frame_index(idle, 0.640), 4)
+        self.assertEqual(resolve_frame_index(idle, 0.780), 5)
+        # Last frame held for full 320 ms (780..1099 ms) before wrapping at 1100 ms
+        self.assertEqual(resolve_frame_index(idle, 1.095), 5)
+        self.assertEqual(resolve_frame_index(idle, 1.100), 0)
+        self.assertEqual(resolve_frame_index(idle, 2.195), 5)
+        self.assertEqual(resolve_frame_index(idle, 2.200), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,86 @@
+"""Configuration and path helpers for Clover Pet."""
+
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import asdict, dataclass
+from pathlib import Path
+
+DEFAULT_PORT = 47821
+DEFAULT_FRAME_WIDTH = 128
+DEFAULT_FRAME_HEIGHT = 139  # Compact size preserving 192:208 cell aspect ratio
+
+
+def project_root() -> Path:
+    """Return the repository root directory."""
+    return Path(__file__).resolve().parents[2]
+
+
+def default_sprite_path() -> Path:
+    """Return the default Clover sprite sheet path."""
+    return project_root() / "assets" / "clover.png"
+
+
+def config_dir() -> Path:
+    """Return the local user data directory for Clover Pet."""
+    override = os.environ.get("CLOVER_CONFIG_DIR")
+    if override:
+        return Path(override)
+    local_app_data = os.environ.get("LOCALAPPDATA")
+    if local_app_data:
+        return Path(local_app_data) / "CloverPet"
+    return Path.home() / ".clover_pet"
+
+
+def config_file_path() -> Path:
+    """Return the persisted configuration file path."""
+    return config_dir() / "config.json"
+
+
+@dataclass
+class CloverConfig:
+    """User-persisted settings for Clover Pet."""
+
+    port: int = DEFAULT_PORT
+    frame_width: int = DEFAULT_FRAME_WIDTH
+    frame_height: int = DEFAULT_FRAME_HEIGHT
+    always_on_top: bool = True
+    hidden: bool = False
+    x: int | None = None
+    y: int | None = None
+    close_enter_px: float | None = None
+    close_exit_px: float | None = None
+    sprite_path: str | None = None
+
+    @classmethod
+    def load(cls) -> "CloverConfig":
+        """Load config from disk, falling back to defaults on missing or invalid JSON."""
+        path = config_file_path()
+        if not path.exists():
+            return cls()
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return cls()
+        if not isinstance(raw, dict):
+            return cls()
+        valid_fields = cls.__dataclass_fields__
+        filtered = {k: v for k, v in raw.items() if k in valid_fields}
+        return cls(**filtered)
+
+    def save(self) -> None:
+        """Persist configuration atomically to disk."""
+        path = config_file_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(asdict(self), indent=2), encoding="utf-8")
+        tmp.replace(path)
+
+    def resolved_sprite_path(self) -> Path:
+        """Return the active sprite sheet path."""
+        if self.sprite_path:
+            candidate = Path(self.sprite_path)
+            if candidate.exists():
+                return candidate
+        return default_sprite_path()

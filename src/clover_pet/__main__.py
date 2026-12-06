@@ -37,11 +37,15 @@ def main(argv: list[str] | None = None) -> int:
         target_height=config.frame_height,
     )
 
-    close_enter = config.close_enter_px if config.close_enter_px is not None else round(config.frame_width * 0.42, 1)
-    close_exit = config.close_exit_px if config.close_exit_px is not None else round(config.frame_width * 0.54, 1)
+    close_enter = config.close_enter_px if config.close_enter_px is not None else round(config.frame_width * 0.33, 1)
+    close_exit = config.close_exit_px if config.close_exit_px is not None else round(config.frame_width * 0.42, 1)
+    far_enter = config.far_enter_px if config.far_enter_px is not None else round(config.frame_width * 2.5, 1)
+    far_exit = config.far_exit_px if config.far_exit_px is not None else round(config.frame_width * 2.8, 1)
     state_machine = CloverStateMachine(
         close_enter_px=close_enter,
         close_exit_px=close_exit,
+        far_enter_px=far_enter,
+        far_exit_px=far_exit,
     )
 
     window = CloverOverlayWindow(sprites=sprites, state_machine=state_machine, config=config)

@@ -51,6 +51,8 @@ class CloverConfig:
     y: int | None = None
     close_enter_px: float | None = None
     close_exit_px: float | None = None
+    far_enter_px: float | None = None
+    far_exit_px: float | None = None
     sprite_path: str | None = None
 
     @classmethod

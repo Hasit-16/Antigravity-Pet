@@ -84,12 +84,16 @@ class CloverStateMachine:
 
     def __init__(
         self,
-        close_enter_px: float = 55.0,
-        close_exit_px: float = 70.0,
+        close_enter_px: float = 42.0,
+        close_exit_px: float = 54.0,
+        far_enter_px: float = 320.0,
+        far_exit_px: float = 360.0,
     ) -> None:
         self._lock = threading.Lock()
         self._close_enter_px = close_enter_px
         self._close_exit_px = close_exit_px
+        self._far_enter_px = far_enter_px
+        self._far_exit_px = far_exit_px
         self._sessions: dict[str, SessionStatus] = {}
         self._looking_active = False
         self._dragging = False
@@ -99,11 +103,19 @@ class CloverStateMachine:
         self._active_anim = "idle"
         self._anim_started_at = time.monotonic()
 
-    def set_close_radii(self, close_enter_px: float, close_exit_px: float) -> None:
-        """Update the close-pointer idle radii (used when pet display size changes)."""
+    def set_look_radii(
+        self,
+        close_enter_px: float,
+        close_exit_px: float,
+        far_enter_px: float,
+        far_exit_px: float,
+    ) -> None:
+        """Update inner and outer cursor-tracking radii when pet display size changes."""
         with self._lock:
             self._close_enter_px = close_enter_px
             self._close_exit_px = close_exit_px
+            self._far_enter_px = far_enter_px
+            self._far_exit_px = far_exit_px
 
     def handle_hook_event(self, payload: dict, now: float | None = None) -> str:
         """Consume a normalized Antigravity hook event and return the new aggregated state."""
@@ -244,10 +256,10 @@ class CloverStateMachine:
         if agg_state == "idle":
             dist = math.hypot(dx_to_cursor, dy_to_cursor)
             if self._looking_active:
-                if dist <= self._close_enter_px:
+                if dist <= self._close_enter_px or dist >= self._far_exit_px:
                     self._looking_active = False
             else:
-                if dist >= self._close_exit_px:
+                if self._close_exit_px <= dist <= self._far_enter_px:
                     self._looking_active = True
 
             if self._looking_active:

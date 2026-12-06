@@ -29,8 +29,8 @@ Global hooks in `~/.gemini/config/hooks.json` monitor **all workspaces** across:
 
 | Clover Reaction | Row / Frames | Durations (ms) | Trigger (Live Hook or Local Interaction) | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| **Idle & Blink** | Row `0` (`6`) | `280, 110, 110, 140, 140, 320` | Startup, `SessionStart`, `Stop(USER_CANCELED)`, post-`review` (`6s`) / post-`failed` (`8s`) timeout, or pointer near center | Default resting state; honors full `320ms` final delay |
-| **16-Dir Mouse Look** | Rows `9–10` (`16`) | Held per direction | Cursor movement while `idle` outside center radius | Holds closest `22.5°` clockwise pose until cursor moves to another sector |
+| **Idle & Blink** | Row `0` (`6`) | `280, 110, 110, 140, 140, 320` | Startup, `SessionStart`, `Stop(USER_CANCELED)`, post-`review` (`6s`) / post-`failed` (`8s`) timeout, cursor near center (`<= 42px`), or cursor far away (`>= 360px`) | Default resting state; honors full `320ms` final delay |
+| **16-Dir Mouse Look** | Rows `9–10` (`16`) | Held per direction | Cursor around Clover (`54px .. 320px` from center) while `idle` | Holds closest `22.5°` clockwise pose until cursor moves to another sector or leaves the range |
 | **Working (Focused)** | Row `7` (`6`) | `120, 120, 120, 120, 120, 220` | `PreInvocation`, `PreToolUse` (non-input tools), `PostInvocation`, `PostToolUse` (no `error`) | Loops while agent is active |
 | **Waiting (Expectant)** | Row `6` (`6`) | `150, 150, 150, 150, 150, 260` | `PreToolUse` with `toolCall.name == "ask_question"` | Clears on `PostToolUse(ask_question)` or `Stop`; permission prompts are an event gap |
 | **Recoverable Tool Error** | Row `5` (`8`, brief) -> Row `7` | `140×7, 240` | `PostToolUse` with non-empty `error` | Brief `1.2s` droop that snaps back to `working` on next `PreInvocation`/`PreToolUse` or timeout |

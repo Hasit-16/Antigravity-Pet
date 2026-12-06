@@ -762,8 +762,18 @@ class CloverOverlayWindow:
         self._config.y = self._y
         self._config.save()
 
-        if self._config.close_enter_px is None and self._config.close_exit_px is None:
-            self._state.set_close_radii(round(new_width * 0.42, 1), round(new_width * 0.54, 1))
+        if (
+            self._config.close_enter_px is None
+            and self._config.close_exit_px is None
+            and self._config.far_enter_px is None
+            and self._config.far_exit_px is None
+        ):
+            self._state.set_look_radii(
+                round(new_width * 0.33, 1),
+                round(new_width * 0.42, 1),
+                round(new_width * 2.5, 1),
+                round(new_width * 2.8, 1),
+            )
 
         self._recreate_gdi_buffer()
         self._last_rendered_key = None

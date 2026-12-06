@@ -30,27 +30,38 @@ class StateMachineTests(unittest.TestCase):
         self.assertEqual(compute_look_sector(-100, -100), 14) # 315 deg: up-left
         self.assertEqual(compute_look_sector(-10, -100), 0)  # wraps cleanly near 354 deg
 
-    def test_idle_look_close_pointer_hysteresis(self) -> None:
-        sm = CloverStateMachine(close_enter_px=55.0, close_exit_px=70.0)
+    def test_idle_look_close_and_far_pointer_hysteresis(self) -> None:
+        sm = CloverStateMachine(
+            close_enter_px=42.0,
+            close_exit_px=54.0,
+            far_enter_px=320.0,
+            far_exit_px=360.0,
+        )
         # Starts idle when cursor is very close
-        d0 = sm.step(10, 0, now=1.0)
-        self.assertEqual(d0.animation_name, "idle")
+        self.assertEqual(sm.step(10, 0, now=1.0).animation_name, "idle")
 
-        # Inside hysteresis band (60px < 70px exit): stays idle
-        d1 = sm.step(60, 0, now=1.1)
-        self.assertEqual(d1.animation_name, "idle")
+        # Inside inner hysteresis band (48px < 54px exit): stays idle
+        self.assertEqual(sm.step(48, 0, now=1.1).animation_name, "idle")
 
-        # Moves beyond exit threshold (100px >= 70px): starts looking right (sector 4)
-        d2 = sm.step(100, 0, now=1.2)
-        self.assertEqual(d2.animation_name, "look_4")
+        # Moves into the look ring (100px in [54, 320]): looks right (sector 4)
+        self.assertEqual(sm.step(100, 0, now=1.2).animation_name, "look_4")
 
-        # Moves back to 60px (> 55px enter): keeps looking without jitter
-        d3 = sm.step(60, 0, now=1.3)
-        self.assertEqual(d3.animation_name, "look_4")
+        # Moves back to 48px (> 42px inner enter): keeps looking without jitter
+        self.assertEqual(sm.step(48, 0, now=1.3).animation_name, "look_4")
 
-        # Moves close (40px <= 55px): returns to idle
-        d4 = sm.step(40, 0, now=1.4)
-        self.assertEqual(d4.animation_name, "idle")
+        # Moves close to center (30px <= 42px): returns to idle
+        self.assertEqual(sm.step(30, 0, now=1.4).animation_name, "idle")
+
+        # Re-enter look ring at 200px, then move into outer hysteresis band (340px < 360px)
+        self.assertEqual(sm.step(200, 0, now=1.5).animation_name, "look_4")
+        self.assertEqual(sm.step(340, 0, now=1.6).animation_name, "look_4")
+
+        # Beyond outer exit (400px >= 360px): returns to idle
+        self.assertEqual(sm.step(400, 0, now=1.7).animation_name, "idle")
+
+        # Moving from far away into outer band (340px > 320px enter) stays idle until <= 320px
+        self.assertEqual(sm.step(340, 0, now=1.8).animation_name, "idle")
+        self.assertEqual(sm.step(280, 0, now=1.9).animation_name, "look_4")
 
     def test_recoverable_tool_error_vs_actual_task_failure(self) -> None:
         sm = CloverStateMachine()

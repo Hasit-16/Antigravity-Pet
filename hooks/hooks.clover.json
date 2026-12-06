@@ -1,0 +1,57 @@
+{
+  "clover-pet": {
+    "enabled": true,
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "\"C:\\Users\\lenovo\\AppData\\Local\\Python\\pythoncore-3.14-64\\pythonw.exe\" \"D:\\Projects\\Antigravity Pet\\src\\clover_pet\\hook_relay.py\"",
+        "timeout": 2
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "\"C:\\Users\\lenovo\\AppData\\Local\\Python\\pythoncore-3.14-64\\pythonw.exe\" \"D:\\Projects\\Antigravity Pet\\src\\clover_pet\\hook_relay.py\"",
+        "timeout": 2
+      }
+    ],
+    "PostInvocation": [
+      {
+        "type": "command",
+        "command": "\"C:\\Users\\lenovo\\AppData\\Local\\Python\\pythoncore-3.14-64\\pythonw.exe\" \"D:\\Projects\\Antigravity Pet\\src\\clover_pet\\hook_relay.py\"",
+        "timeout": 2
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "\"C:\\Users\\lenovo\\AppData\\Local\\Python\\pythoncore-3.14-64\\pythonw.exe\" \"D:\\Projects\\Antigravity Pet\\src\\clover_pet\\hook_relay.py\"",
+        "timeout": 2
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"C:\\Users\\lenovo\\AppData\\Local\\Python\\pythoncore-3.14-64\\pythonw.exe\" \"D:\\Projects\\Antigravity Pet\\src\\clover_pet\\hook_relay.py\"",
+            "timeout": 2
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"C:\\Users\\lenovo\\AppData\\Local\\Python\\pythoncore-3.14-64\\pythonw.exe\" \"D:\\Projects\\Antigravity Pet\\src\\clover_pet\\hook_relay.py\"",
+            "timeout": 2
+          }
+        ]
+      }
+    ]
+  }
+}

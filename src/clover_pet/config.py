@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import os
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 DEFAULT_PORT = 47821
@@ -55,6 +55,17 @@ class CloverConfig:
     far_exit_px: float | None = None
     sprite_path: str | None = None
 
+    # V2 settings
+    active_pet_id: str = "clover"
+    visibility_mode: str = "always"  # "always" | "antigravity_only"
+    follow_ide: bool = False
+    double_click_action: str = "wave"  # "wave" | "jump" | "alternate"
+    tooltip_enabled: bool = True
+    sound_enabled: bool = True
+    autostart: bool = False
+    edge_smoothing: bool = True
+    timing_overrides: dict[str, list[int]] = field(default_factory=dict)
+
     @classmethod
     def load(cls) -> "CloverConfig":
         """Load config from disk, falling back to defaults on missing or invalid JSON."""
@@ -86,3 +97,11 @@ class CloverConfig:
             if candidate.exists():
                 return candidate
         return default_sprite_path()
+
+    def resolved_look_radii(self) -> tuple[float, float, float, float]:
+        """Return (close_enter, close_exit, far_enter, far_exit) scaled to frame width."""
+        ce = self.close_enter_px if self.close_enter_px is not None else round(self.frame_width * 0.33, 1)
+        cx = self.close_exit_px if self.close_exit_px is not None else round(self.frame_width * 0.42, 1)
+        fe = self.far_enter_px if self.far_enter_px is not None else round(self.frame_width * 2.5, 1)
+        fx = self.far_exit_px if self.far_exit_px is not None else round(self.frame_width * 2.8, 1)
+        return (ce, cx, fe, fx)

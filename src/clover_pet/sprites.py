@@ -4,8 +4,17 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from PIL import Image, ImageFilter
+
+try:
+    import numpy as np
+except ImportError:  # pragma: no cover
+    np = None  # type: ignore[assignment]
+
+if TYPE_CHECKING:
+    from .pets import PetProfile
 
 GRID_COLUMNS = 8
 GRID_ROWS = 11
@@ -89,6 +98,16 @@ class SpriteFrame:
 
 def rgba_to_premultiplied_bgra(rgba: bytes) -> bytes:
     """Convert tightly packed RGBA bytes into premultiplied BGRA bytes for Win32 DIBs."""
+    if np is not None:
+        arr = np.frombuffer(rgba, dtype=np.uint8).reshape(-1, 4)
+        a = arr[:, 3:4].astype(np.uint16)
+        out = np.empty_like(arr)
+        out[:, 0] = ((arr[:, 2].astype(np.uint16) * a[:, 0] + 127) // 255).astype(np.uint8)
+        out[:, 1] = ((arr[:, 1].astype(np.uint16) * a[:, 0] + 127) // 255).astype(np.uint8)
+        out[:, 2] = ((arr[:, 0].astype(np.uint16) * a[:, 0] + 127) // 255).astype(np.uint8)
+        out[:, 3] = arr[:, 3]
+        return out.tobytes()
+
     out = bytearray(len(rgba))
     for i in range(0, len(rgba), 4):
         r = rgba[i]
@@ -110,17 +129,54 @@ def rgba_to_premultiplied_bgra(rgba: bytes) -> bytes:
     return bytes(out)
 
 
-def _cell_box(width: int, height: int, row: int, col: int) -> tuple[int, int, int, int]:
-    """Return proportional pixel crop box for an 8x11 sprite grid cell."""
-    x0 = round(col * width / GRID_COLUMNS)
-    x1 = round((col + 1) * width / GRID_COLUMNS)
-    y0 = round(row * height / GRID_ROWS)
-    y1 = round((row + 1) * height / GRID_ROWS)
+def _cell_box(
+    width: int,
+    height: int,
+    row: int,
+    col: int,
+    columns: int = GRID_COLUMNS,
+    rows: int = GRID_ROWS,
+) -> tuple[int, int, int, int]:
+    """Return proportional pixel crop box for a sprite grid cell."""
+    x0 = round(col * width / columns)
+    x1 = round((col + 1) * width / columns)
+    y0 = round(row * height / rows)
+    y1 = round((row + 1) * height / rows)
     return (x0, y0, x1, y1)
 
 
-def _bleed_rgb_into_transparent(rgba_img: Image.Image, passes: int = 3) -> Image.Image:
+def _bleed_rgb_into_transparent(rgba_img: Image.Image, passes: int = 2) -> Image.Image:
     """Fill transparent pixels' RGB with nearest opaque edge RGB to prevent dark haloing during resize."""
+    if np is not None:
+        arr = np.array(rgba_img, dtype=np.uint8)
+        rgb = arr[:, :, :3].astype(np.uint16)
+        valid = arr[:, :, 3] > 0
+        for _ in range(passes):
+            empty = ~valid
+            if not np.any(empty):
+                break
+            sum_rgb = np.zeros_like(rgb, dtype=np.uint16)
+            counts = np.zeros(valid.shape, dtype=np.uint16)
+            for dy in (-1, 0, 1):
+                for dx in (-1, 0, 1):
+                    if dx == 0 and dy == 0:
+                        continue
+                    ys_src = slice(max(0, -dy), rgb.shape[0] - max(0, dy))
+                    xs_src = slice(max(0, -dx), rgb.shape[1] - max(0, dx))
+                    ys_dst = slice(max(0, dy), rgb.shape[0] - max(0, -dy))
+                    xs_dst = slice(max(0, dx), rgb.shape[1] - max(0, -dx))
+                    v = valid[ys_src, xs_src]
+                    sum_rgb[ys_dst, xs_dst] += rgb[ys_src, xs_src] * v[:, :, None]
+                    counts[ys_dst, xs_dst] += v
+            fill_mask = empty & (counts > 0)
+            if not np.any(fill_mask):
+                break
+            rgb[fill_mask] = sum_rgb[fill_mask] // counts[fill_mask, None]
+            valid |= fill_mask
+        out = arr.copy()
+        out[:, :, :3] = rgb.astype(np.uint8)
+        return Image.fromarray(out, mode="RGBA")
+
     w, h = rgba_img.size
     px = rgba_img.load()
     for _ in range(passes):
@@ -154,15 +210,60 @@ def _bleed_rgb_into_transparent(rgba_img: Image.Image, passes: int = 3) -> Image
     return rgba_img
 
 
-def _resize_crisp_rgba(cell: Image.Image, target_width: int, target_height: int) -> Image.Image:
-    """Resize an RGBA sprite frame cleanly without black-halo bleed or soft outlines."""
-    if cell.size == (target_width, target_height):
-        return cell
-    src_w, _src_h = cell.size
-    padded = _bleed_rgb_into_transparent(cell.copy(), passes=3)
-    rgb = padded.convert("RGB").resize((target_width, target_height), Image.Resampling.LANCZOS)
-    alpha = cell.getchannel("A").resize((target_width, target_height), Image.Resampling.BICUBIC)
-    if target_width > src_w:
+_CELL_CACHE: dict[tuple[str, float, int, int], list[list[tuple[Image.Image, Image.Image]]]] = {}
+
+
+def _get_cached_grid_channels(
+    path: Path,
+    cols: int,
+    rows: int,
+    edge_smoothing: bool,
+) -> tuple[tuple[int, int], list[list[tuple[Image.Image, Image.Image]]]]:
+    """Return cached (rgb_image, alpha_image) grid cells for instant resizing."""
+    stat = path.stat()
+    key = (str(path.resolve()), stat.st_mtime, cols, rows)
+    if key in _CELL_CACHE:
+        with Image.open(path) as img:
+            return img.size, _CELL_CACHE[key]
+
+    with Image.open(path) as img:
+        rgba_sheet = img.convert("RGBA")
+    sheet_w, sheet_h = rgba_sheet.size
+    if edge_smoothing:
+        rgba_sheet = _bleed_rgb_into_transparent(rgba_sheet, passes=2)
+    rgb_sheet = rgba_sheet.convert("RGB")
+    alpha_sheet = rgba_sheet.getchannel("A")
+
+    grid: list[list[tuple[Image.Image, Image.Image]]] = []
+    for r in range(rows):
+        row_cells: list[tuple[Image.Image, Image.Image]] = []
+        for c in range(cols):
+            box = _cell_box(sheet_w, sheet_h, r, c, cols, rows)
+            row_cells.append((rgb_sheet.crop(box), alpha_sheet.crop(box)))
+        grid.append(row_cells)
+
+    if len(_CELL_CACHE) > 8:
+        _CELL_CACHE.clear()
+    _CELL_CACHE[key] = grid
+    return (sheet_w, sheet_h), grid
+
+
+def _resize_channels(
+    rgb_cell: Image.Image,
+    alpha_cell: Image.Image,
+    target_width: int,
+    target_height: int,
+    edge_smoothing: bool = True,
+) -> Image.Image:
+    """Resize separated RGB and alpha channels cleanly without haloing."""
+    src_w, src_h = rgb_cell.size
+    if (src_w, src_h) == (target_width, target_height):
+        out = rgb_cell.copy()
+        out.putalpha(alpha_cell)
+        return out
+    rgb = rgb_cell.resize((target_width, target_height), Image.Resampling.LANCZOS)
+    alpha = alpha_cell.resize((target_width, target_height), Image.Resampling.BICUBIC)
+    if edge_smoothing and target_width > src_w:
         rgb = rgb.filter(ImageFilter.UnsharpMask(radius=0.8, percent=115, threshold=2))
         alpha = alpha.point(lambda v: 0 if v < 8 else v)
     out = rgb.convert("RGBA")
@@ -170,8 +271,33 @@ def _resize_crisp_rgba(cell: Image.Image, target_width: int, target_height: int)
     return out
 
 
+def build_specs_from_profile(
+    profile: "PetProfile",
+    timing_overrides: dict[str, list[int]] | None = None,
+) -> dict[str, AnimationSpec]:
+    """Build AnimationSpec mapping from a PetProfile and optional user timing overrides."""
+    specs: dict[str, AnimationSpec] = {}
+    overrides = timing_overrides or {}
+    for name, default_spec in ANIMATION_SPECS.items():
+        cfg = profile.animations.get(name, {})
+        row = int(cfg.get("row", default_spec.row))
+        durations = cfg.get("durations_ms", list(default_spec.frame_durations_ms))
+        if name in overrides and isinstance(overrides[name], list) and overrides[name]:
+            durations = overrides[name]
+        clean_durations = tuple(max(30, int(d)) for d in durations)
+        loop = bool(cfg.get("loop", default_spec.loop))
+        specs[name] = AnimationSpec(
+            name=name,
+            label=default_spec.label,
+            row=row,
+            frame_durations_ms=clean_durations,
+            loop=loop,
+        )
+    return specs
+
+
 class SpriteSheet:
-    """Sliced Clover animation frames and 16-direction look poses."""
+    """Sliced animation frames and 16-direction look poses for a desktop pet."""
 
     def __init__(
         self,
@@ -180,12 +306,14 @@ class SpriteSheet:
         frame_width: int,
         frame_height: int,
         source_size: tuple[int, int],
+        specs: dict[str, AnimationSpec] | None = None,
     ) -> None:
         self.animations = animations
         self.look_poses = look_poses
         self.frame_width = frame_width
         self.frame_height = frame_height
         self.source_size = source_size
+        self.specs = specs or dict(ANIMATION_SPECS)
 
     @classmethod
     def load(
@@ -193,15 +321,14 @@ class SpriteSheet:
         path: Path,
         target_width: int = 128,
         target_height: int = 139,
+        edge_smoothing: bool = True,
     ) -> "SpriteSheet":
         """Load and slice the 8x11 RGBA sprite sheet into uniformly sized frames."""
-        with Image.open(path) as img:
-            rgba_sheet = img.convert("RGBA")
-        sheet_w, sheet_h = rgba_sheet.size
+        (sheet_w, sheet_h), grid = _get_cached_grid_channels(path, GRID_COLUMNS, GRID_ROWS, edge_smoothing)
 
         def slice_and_resize(row: int, col: int) -> SpriteFrame:
-            cell = rgba_sheet.crop(_cell_box(sheet_w, sheet_h, row, col))
-            cell = _resize_crisp_rgba(cell, target_width, target_height)
+            rgb_c, alpha_c = grid[row][col]
+            cell = _resize_channels(rgb_c, alpha_c, target_width, target_height, edge_smoothing=edge_smoothing)
             raw_rgba = cell.tobytes("raw", "RGBA")
             return SpriteFrame(
                 width=target_width,
@@ -228,12 +355,74 @@ class SpriteSheet:
             frame_width=target_width,
             frame_height=target_height,
             source_size=(sheet_w, sheet_h),
+            specs=dict(ANIMATION_SPECS),
+        )
+
+    @classmethod
+    def load_profile(
+        cls,
+        profile: "PetProfile",
+        target_width: int,
+        target_height: int,
+        edge_smoothing: bool = True,
+        timing_overrides: dict[str, list[int]] | None = None,
+    ) -> "SpriteSheet":
+        """Load and slice any custom PetProfile sprite sheet safely."""
+        cols = max(1, profile.columns)
+        rows = max(1, profile.rows)
+        (sheet_w, sheet_h), grid = _get_cached_grid_channels(Path(profile.sprite_path), cols, rows, edge_smoothing)
+        specs = build_specs_from_profile(profile, timing_overrides=timing_overrides)
+
+        def slice_and_resize(row: int, col: int) -> SpriteFrame:
+            safe_row = min(max(0, row), rows - 1)
+            safe_col = min(max(0, col), cols - 1)
+            rgb_c, alpha_c = grid[safe_row][safe_col]
+            cell = _resize_channels(rgb_c, alpha_c, target_width, target_height, edge_smoothing=edge_smoothing)
+            raw_rgba = cell.tobytes("raw", "RGBA")
+            return SpriteFrame(
+                width=target_width,
+                height=target_height,
+                rgba=raw_rgba,
+                premultiplied_bgra=rgba_to_premultiplied_bgra(raw_rgba),
+            )
+
+        animations: dict[str, list[SpriteFrame]] = {}
+        for name, spec in specs.items():
+            count = min(spec.frame_count, cols)
+            animations[name] = [slice_and_resize(spec.row, col) for col in range(count)]
+            if len(animations[name]) != spec.frame_count:
+                specs[name] = AnimationSpec(
+                    name=spec.name,
+                    label=spec.label,
+                    row=spec.row,
+                    frame_durations_ms=spec.frame_durations_ms[: len(animations[name])],
+                    loop=spec.loop,
+                )
+
+        look_poses: list[SpriteFrame] = []
+        if profile.look_count > 0 and profile.look_start_row < rows:
+            for idx in range(profile.look_count):
+                r = profile.look_start_row + (idx // cols)
+                c = idx % cols
+                if r >= rows:
+                    break
+                look_poses.append(slice_and_resize(r, c))
+
+        return cls(
+            animations=animations,
+            look_poses=look_poses,
+            frame_width=target_width,
+            frame_height=target_height,
+            source_size=(sheet_w, sheet_h),
+            specs=specs,
         )
 
     def get_frame(self, animation_name: str, frame_index: int) -> SpriteFrame:
         """Return the frame for a named animation or look pose (`look_0`..`look_15`)."""
         if animation_name.startswith("look_"):
-            sector = int(animation_name.split("_", 1)[1]) % LOOK_DIRECTIONS
-            return self.look_poses[sector]
+            if self.look_poses:
+                sector = int(animation_name.split("_", 1)[1]) % len(self.look_poses)
+                return self.look_poses[sector]
+            return self.animations["idle"][0]
         frames = self.animations[animation_name]
         return frames[frame_index % len(frames)]

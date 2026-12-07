@@ -1,6 +1,6 @@
-# Clover — Antigravity Windows Desktop Pet (V1)
+# Clover — Antigravity Windows Desktop Pet (V2)
 
-Clover is a lightweight, transparent, always-on-top Windows desktop companion that floats near Google Antigravity and reacts to live agent lifecycle hooks.
+Clover is a lightweight, transparent, always-on-top Windows desktop companion that floats near Google Antigravity and reacts to live agent lifecycle hooks, with a standalone dark Pet Manager for custom PNG/SVG pets, live resizing, and behavior tuning.
 
 ## Quick Start
 
@@ -41,11 +41,13 @@ Global hooks in `~/.gemini/config/hooks.json` monitor **all workspaces** across:
 
 ## How to Test Everything
 
-### 1. Interactive Desktop & Menu Checks
+### 1. Interactive Desktop, Pet Manager & Menu Checks
 Right-click Clover (or its tray icon):
+- **Pet Manager...**: Opens `http://127.0.0.1:47821/ui` to switch or upload custom PNG/SVG pets, tune frame timings and Eye Tracking sliders, toggle `Only when Antigravity active`, hover status pills, chimes, and Windows auto-start.
 - **Test animations**: Preview `Idle & Blink`, `Working`, `Waiting`, `Review`, `Failed`, `Run Right`, `Run Left`, `Wave`, `Jump`, `Look 16-Dir Sweep`, and `Resume Live Mode`.
-- **Snap near Antigravity**: Reposition Clover near the bottom-right corner of the Antigravity window.
-- **Hide Clover / Show Clover**, **Always on top**, and **Quit**.
+- **Size** (or `Ctrl + MouseWheel` on pet): Resize smoothly between `64 px` and `288 px`.
+- **Double-click** pet to trigger `Wave` / `Jump`.
+- **Snap near Corner**, **Only when Antigravity active**, **Always on top**, **Notification chimes**, **Hide/Show Pet**, and **Quit**.
 
 ### 2. Synthetic Hook Scenarios
 With Clover running, simulate full lifecycle sequences from PowerShell:

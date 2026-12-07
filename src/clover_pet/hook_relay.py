@@ -1,21 +1,20 @@
 """Stdlib-only Antigravity lifecycle hook relay for Clover Pet.
 
 Reads Antigravity's hook JSON payload from stdin, forwards a minimal event to
-Clover's local HTTP listener with a short timeout (failing open if Clover is
-not running), and emits the valid no-op hook contract JSON on stdout.
+Clover's local HTTP listener over a direct loopback socket with a short timeout
+(failing open if Clover is not running), and emits the valid no-op hook JSON.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import socket
 import sys
-import urllib.error
-import urllib.request
 from pathlib import Path
 
 DEFAULT_PORT = 47821
-TIMEOUT_SECONDS = 0.15
+TIMEOUT_SECONDS = 0.12
 
 
 def _resolve_port() -> int:
@@ -60,18 +59,21 @@ def forward_event(payload: dict, port: int | None = None, timeout: float = TIMEO
         "terminationReason": payload.get("terminationReason", ""),
         "fullyIdle": payload.get("fullyIdle", True),
     }
-    body = json.dumps(compact).encode("utf-8")
-    req = urllib.request.Request(
-        f"http://127.0.0.1:{target_port}/event",
-        data=body,
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
+    body = json.dumps(compact, separators=(",", ":")).encode("utf-8")
+    req = (
+        f"POST /event HTTP/1.1\r\n"
+        f"Host: 127.0.0.1:{target_port}\r\n"
+        f"Content-Type: application/json\r\n"
+        f"Content-Length: {len(body)}\r\n"
+        f"Connection: close\r\n\r\n"
+    ).encode("ascii") + body
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            resp.read()
+        with socket.create_connection(("127.0.0.1", target_port), timeout=timeout) as sock:
+            sock.settimeout(timeout)
+            sock.sendall(req)
+            sock.recv(256)
         return True
-    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+    except OSError:
         return False
 
 

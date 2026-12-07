@@ -132,11 +132,11 @@ class StateMachineTests(unittest.TestCase):
         sm.set_dragging(False, now=1.4)
         self.assertEqual(sm.step(200, 0, now=1.5).animation_name, "look_4")
 
-        # Wave plays 2 cycles (2 * 700 ms = 1.40 s) then returns to auto
+        # Wave plays 4 cycles (4 * 700 ms = 2.80 s) then returns to auto
         sm.trigger_preview("wave", now=5.0)
         self.assertEqual(sm.step(200, 0, now=5.1).animation_name, "wave")
-        self.assertEqual(sm.step(200, 0, now=6.35).animation_name, "wave")
-        self.assertEqual(sm.step(200, 0, now=6.45).animation_name, "look_4")
+        self.assertEqual(sm.step(200, 0, now=7.75).animation_name, "wave")
+        self.assertEqual(sm.step(200, 0, now=7.85).animation_name, "look_4")
 
 
 if __name__ == "__main__":

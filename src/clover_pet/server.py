@@ -1,16 +1,22 @@
-"""Loopback HTTP listener for receiving Antigravity hook events and local commands."""
+"""Loopback HTTP listener for Antigravity hook events and the V2 Pet Manager API."""
 
 from __future__ import annotations
 
 import json
 import os
 import threading
+from dataclasses import asdict
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Callable
+from urllib.parse import unquote
 
-from .config import config_dir
+from .autostart import set_autostart
+from .chimes import play_chime
+from .config import CloverConfig, config_dir
+from .pet_manager_ui import PET_MANAGER_HTML
+from .pets import PetLibrary
 from .state_machine import CloverStateMachine
 
 
@@ -27,10 +33,14 @@ class CloverHTTPServer:
         state_machine: CloverStateMachine,
         port: int = 47821,
         on_command: Callable[[str], None] | None = None,
+        config: CloverConfig | None = None,
+        pet_library: PetLibrary | None = None,
     ) -> None:
         self._state_machine = state_machine
         self._requested_port = port
         self._on_command = on_command
+        self._config = config or CloverConfig.load()
+        self._pets = pet_library or PetLibrary()
         self._server: ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
         self.actual_port: int = port
@@ -39,18 +49,27 @@ class CloverHTTPServer:
         """Bind loopback port, write runtime metadata, and start serving in a daemon thread."""
         state_machine = self._state_machine
         on_command = self._on_command
+        config = self._config
+        pets = self._pets
+
+        def _notify_reload() -> None:
+            if on_command is not None:
+                on_command("reload_config")
 
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, format: str, *args: object) -> None:  # noqa: A002
                 return
 
-            def _send_json(self, status: int, body: dict) -> None:
-                raw = json.dumps(body).encode("utf-8")
+            def _send_bytes(self, status: int, content_type: str, data: bytes) -> None:
                 self.send_response(status)
-                self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(raw)))
+                self.send_header("Content-Type", content_type)
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "no-store")
                 self.end_headers()
-                self.wfile.write(raw)
+                self.wfile.write(data)
+
+            def _send_json(self, status: int, body: dict | list) -> None:
+                self._send_bytes(status, "application/json", json.dumps(body).encode("utf-8"))
 
             def _read_json(self) -> dict | None:
                 try:
@@ -59,7 +78,7 @@ class CloverHTTPServer:
                     return None
                 if length <= 0:
                     return {}
-                raw = self.rfile.read(min(length, 1024 * 256))
+                raw = self.rfile.read(min(length, 20 * 1024 * 1024))
                 try:
                     parsed = json.loads(raw.decode("utf-8"))
                 except (UnicodeDecodeError, json.JSONDecodeError):
@@ -67,38 +86,129 @@ class CloverHTTPServer:
                 return parsed if isinstance(parsed, dict) else None
 
             def do_GET(self) -> None:  # noqa: N802
-                if self.path == "/health":
+                path = self.path.split("?", 1)[0]
+                if path == "/health":
                     self._send_json(
                         HTTPStatus.OK,
-                        {"ok": True, "status": state_machine.current_status()},
+                        {
+                            "ok": True,
+                            "status": state_machine.current_status(),
+                            "statusLabel": state_machine.status_label(),
+                        },
                     )
                     return
+
+                if path in ("/", "/ui"):
+                    self._send_bytes(HTTPStatus.OK, "text/html; charset=utf-8", PET_MANAGER_HTML.encode("utf-8"))
+                    return
+
+                if path == "/api/state":
+                    self._send_json(
+                        HTTPStatus.OK,
+                        {
+                            "config": asdict(config),
+                            "resolvedRadii": list(config.resolved_look_radii()),
+                            "pets": [p.to_dict() for p in pets.list_pets()],
+                            "status": state_machine.current_status(),
+                            "statusLabel": state_machine.status_label(),
+                        },
+                    )
+                    return
+
+                if path == "/api/pets":
+                    self._send_json(HTTPStatus.OK, [p.to_dict() for p in pets.list_pets()])
+                    return
+
+                if path.startswith("/api/pets/") and path.endswith("/sprite"):
+                    pet_id = unquote(path[len("/api/pets/") : -len("/sprite")])
+                    profile = pets.get_pet(pet_id)
+                    sprite_file = Path(profile.sprite_path)
+                    if sprite_file.exists():
+                        self._send_bytes(HTTPStatus.OK, "image/png", sprite_file.read_bytes())
+                        return
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "sprite_not_found"})
+                    return
+
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "not_found"})
 
             def do_POST(self) -> None:  # noqa: N802
+                path = self.path.split("?", 1)[0]
                 payload = self._read_json()
                 if payload is None:
                     self._send_json(HTTPStatus.BAD_REQUEST, {"error": "invalid_json"})
                     return
 
-                if self.path == "/event":
+                if path == "/event":
                     agg = state_machine.handle_hook_event(payload)
                     self._send_json(HTTPStatus.OK, {"ok": True, "state": agg})
                     return
 
-                if self.path == "/preview":
+                if path == "/preview":
                     mode = str(payload.get("mode") or "auto")
                     state_machine.trigger_preview(mode)
                     self._send_json(HTTPStatus.OK, {"ok": True, "mode": mode})
                     return
 
-                if self.path == "/command":
+                if path == "/command":
                     action = str(payload.get("action") or "")
                     if on_command is not None and action:
                         on_command(action)
                     self._send_json(HTTPStatus.OK, {"ok": True, "action": action})
                     return
 
+                if path == "/api/chime":
+                    kind = str(payload.get("kind") or "review")
+                    played = play_chime(kind)
+                    self._send_json(HTTPStatus.OK, {"ok": played, "kind": kind})
+                    return
+
+                if path == "/api/settings":
+                    _apply_settings_patch(config, payload)
+                    _notify_reload()
+                    self._send_json(HTTPStatus.OK, {"ok": True, "config": asdict(config)})
+                    return
+
+                if path == "/api/pets":
+                    profile = pets.save_pet(
+                        name=str(payload.get("name") or "Custom Pet"),
+                        pet_id=payload.get("pet_id") or None,
+                        columns=int(payload.get("columns") or 8),
+                        rows=int(payload.get("rows") or 11),
+                        look_start_row=int(payload.get("look_start_row") if payload.get("look_start_row") is not None else 9),
+                        look_count=int(payload.get("look_count") if payload.get("look_count") is not None else 16),
+                        animations=payload.get("animations"),
+                        png_data_url=payload.get("png_data_url"),
+                        svg_text=payload.get("svg_text"),
+                    )
+                    config.active_pet_id = profile.pet_id
+                    config.save()
+                    _notify_reload()
+                    self._send_json(HTTPStatus.OK, {"ok": True, "pet": profile.to_dict()})
+                    return
+
+                if path.startswith("/api/pets/") and path.endswith("/activate"):
+                    pet_id = unquote(path[len("/api/pets/") : -len("/activate")])
+                    profile = pets.get_pet(pet_id)
+                    config.active_pet_id = profile.pet_id
+                    config.timing_overrides = {}
+                    config.save()
+                    _notify_reload()
+                    self._send_json(HTTPStatus.OK, {"ok": True, "activePetId": profile.pet_id})
+                    return
+
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": "not_found"})
+
+            def do_DELETE(self) -> None:  # noqa: N802
+                path = self.path.split("?", 1)[0]
+                if path.startswith("/api/pets/"):
+                    pet_id = unquote(path[len("/api/pets/") :])
+                    deleted = pets.delete_pet(pet_id)
+                    if deleted and config.active_pet_id == pet_id:
+                        config.active_pet_id = "clover"
+                        config.save()
+                        _notify_reload()
+                    self._send_json(HTTPStatus.OK, {"ok": deleted})
+                    return
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "not_found"})
 
         class ReusableThreadingHTTPServer(ThreadingHTTPServer):
@@ -144,3 +254,36 @@ class CloverHTTPServer:
                     path.unlink()
         except (OSError, json.JSONDecodeError):
             pass
+
+
+def _apply_settings_patch(config: CloverConfig, patch: dict) -> None:
+    """Validate and apply live V2 configuration updates from Pet Manager."""
+    if "frame_width" in patch and patch["frame_width"] is not None:
+        w = max(64, min(288, int(patch["frame_width"])))
+        config.frame_width = w
+        config.frame_height = round(w * 208 / 192)
+    if "visibility_mode" in patch and patch["visibility_mode"] in ("always", "antigravity_only"):
+        config.visibility_mode = patch["visibility_mode"]
+    if "always_on_top" in patch:
+        config.always_on_top = bool(patch["always_on_top"])
+    if "follow_ide" in patch:
+        config.follow_ide = bool(patch["follow_ide"])
+    if "double_click_action" in patch and patch["double_click_action"] in ("wave", "jump", "alternate"):
+        config.double_click_action = patch["double_click_action"]
+    if "tooltip_enabled" in patch:
+        config.tooltip_enabled = bool(patch["tooltip_enabled"])
+    if "edge_smoothing" in patch:
+        config.edge_smoothing = bool(patch["edge_smoothing"])
+    if "sound_enabled" in patch:
+        config.sound_enabled = bool(patch["sound_enabled"])
+    if "autostart" in patch:
+        desired = bool(patch["autostart"])
+        set_autostart(desired)
+        config.autostart = desired
+    if "timing_overrides" in patch and isinstance(patch["timing_overrides"], dict):
+        config.timing_overrides = patch["timing_overrides"]
+    for key in ("close_enter_px", "close_exit_px", "far_enter_px", "far_exit_px"):
+        if key in patch:
+            val = patch[key]
+            setattr(config, key, None if val is None else float(val))
+    config.save()

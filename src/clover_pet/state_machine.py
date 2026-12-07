@@ -7,7 +7,7 @@ import threading
 import time
 from dataclasses import dataclass
 
-from .sprites import ANIMATION_SPECS, LOOK_DIRECTIONS, resolve_frame_index
+from .sprites import ANIMATION_SPECS, LOOK_DIRECTIONS, AnimationSpec, resolve_frame_index
 
 TERMINAL_ERROR_REASONS = frozenset(
     {
@@ -102,6 +102,47 @@ class CloverStateMachine:
         self._manual_started_at: float = 0.0
         self._active_anim = "idle"
         self._anim_started_at = time.monotonic()
+        self._specs: dict[str, AnimationSpec] = dict(ANIMATION_SPECS)
+        self._last_chime_agg_state = "idle"
+        self._pending_chime: str | None = None
+
+    def set_animation_specs(self, specs: dict[str, AnimationSpec]) -> None:
+        """Update active animation frame timings (for custom pets or live overrides)."""
+        with self._lock:
+            self._specs = dict(specs)
+
+    def consume_chime_event(self) -> str | None:
+        """Return and clear any pending state-transition chime (`review`, `waiting`, `task_failed`)."""
+        with self._lock:
+            chime = self._pending_chime
+            self._pending_chime = None
+            return chime
+
+    def status_label(self, now: float | None = None) -> str:
+        """Return a concise status pill label describing Clover's current state."""
+        ts = time.monotonic() if now is None else now
+        with self._lock:
+            self._prune_and_expire_locked(ts)
+            if self._dragging:
+                return "Moving..."
+            if self._manual_mode:
+                return f"Preview: {self._manual_mode}"
+            if not self._sessions:
+                return "Idle"
+            best = max(self._sessions.values(), key=lambda s: (STATE_PRIORITY[s.state], s.updated_at))
+            if best.state == "waiting":
+                return "Waiting for input"
+            if best.state == "working":
+                if best.active_tool:
+                    return f"Working ({best.active_tool})"
+                return "Working..."
+            if best.state == "tool_flinch":
+                return "Tool hiccup — retrying"
+            if best.state == "task_failed":
+                return "Task failed"
+            if best.state == "review":
+                return "Ready for review"
+            return "Idle"
 
     def set_look_radii(
         self,
@@ -186,7 +227,12 @@ class CloverStateMachine:
                     session.expires_at = ts + REVIEW_HOLD_SECONDS
 
             self._prune_and_expire_locked(ts)
-            return self._aggregate_state_locked()
+            agg = self._aggregate_state_locked()
+            if agg != self._last_chime_agg_state:
+                if agg in ("waiting", "review", "task_failed"):
+                    self._pending_chime = agg
+                self._last_chime_agg_state = agg
+            return agg
 
     def trigger_preview(self, mode: str, now: float | None = None) -> None:
         """Activate a manual animation preview from the menu, or `'auto'` to resume live mode."""
@@ -324,7 +370,7 @@ class CloverStateMachine:
 
     def _resolve_frame_locked(self, anim_name: str, ts: float, mode_label: str) -> RenderDecision:
         self._sync_anim_clock_locked(anim_name, ts)
-        spec = ANIMATION_SPECS[anim_name]
+        spec = self._specs[anim_name]
         elapsed = max(0.0, ts - self._anim_started_at)
         frame_idx = resolve_frame_index(spec, elapsed)
         return RenderDecision(anim_name, frame_idx, mode_label)
@@ -345,16 +391,17 @@ class CloverStateMachine:
                 return self._resolve_auto_locked(dx_to_cursor, dy_to_cursor, ts)
             return RenderDecision(f"look_{step_idx}", 0, f"preview:look_sweep:{step_idx}")
 
-        spec = ANIMATION_SPECS.get(mode)
+        spec = self._specs.get(mode)
         if spec is None:
             self._manual_mode = None
             return self._resolve_auto_locked(dx_to_cursor, dy_to_cursor, ts)
 
         elapsed = max(0.0, ts - self._manual_started_at)
         if not spec.loop:
-            # Play non-looping manual actions (wave, jump) for 2 full cycles, then resume auto mode.
+            # Play wave for 4 full cycles and other one-shot actions (jump) for 2 cycles.
+            repeat_count = 4 if mode == "wave" else 2
             elapsed_ms = elapsed * 1000.0
-            if elapsed_ms >= spec.total_duration_ms * 2:
+            if elapsed_ms >= spec.total_duration_ms * repeat_count:
                 self._manual_mode = None
                 return self._resolve_auto_locked(dx_to_cursor, dy_to_cursor, ts)
             frame_idx = resolve_frame_index(spec, elapsed, loop_override=True)

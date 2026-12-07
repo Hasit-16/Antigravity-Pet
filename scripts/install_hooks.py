@@ -24,7 +24,7 @@ def build_clover_hook_entry(python_exe: Path | None = None, relay_script: Path |
         py = py.parent / "pythonw.exe"
     relay = relay_script or (project_root() / "src" / "clover_pet" / "hook_relay.py")
     cmd = f'"{py}" "{relay}"'
-    handler = {"type": "command", "command": cmd, "timeout": 2}
+    handler = {"type": "command", "command": cmd, "timeout": 10}
 
     entry: dict[str, object] = {"enabled": True}
     for event in HOOK_EVENTS_FLAT:

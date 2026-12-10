@@ -50,6 +50,8 @@ REVIEW_HOLD_SECONDS = 6.0
 TASK_FAILED_HOLD_SECONDS = 8.0
 SESSION_STALE_SECONDS = 600.0
 LOOK_SWEEP_FPS = 8.0
+LOOK_BLINK_PERIOD_MS = 3200.0
+LOOK_BLINK_DURATION_MS = 300.0
 
 
 def compute_look_sector(dx: float, dy: float) -> int:
@@ -96,6 +98,7 @@ class CloverStateMachine:
         self._far_exit_px = far_exit_px
         self._sessions: dict[str, SessionStatus] = {}
         self._looking_active = False
+        self._look_started_at: float | None = None
         self._dragging = False
         self._drag_anim = "run_right"
         self._manual_mode: str | None = None
@@ -245,6 +248,7 @@ class CloverStateMachine:
                 self._manual_started_at = ts
                 self._active_anim = mode
                 self._anim_started_at = ts
+                self._look_started_at = None
 
     def dismiss_transient(self, now: float | None = None) -> None:
         """Return review or failed states back to idle on user click."""
@@ -265,6 +269,7 @@ class CloverStateMachine:
             if active and not self._dragging:
                 self._manual_mode = None
                 self._anim_started_at = ts
+                self._look_started_at = None
             self._dragging = active
             if active:
                 if dx > 1.0:
@@ -304,19 +309,27 @@ class CloverStateMachine:
             if self._looking_active:
                 if dist <= self._close_enter_px or dist >= self._far_exit_px:
                     self._looking_active = False
+                    self._look_started_at = None
             else:
                 if self._close_exit_px <= dist <= self._far_enter_px:
                     self._looking_active = True
+                    self._look_started_at = ts
 
             if self._looking_active:
+                if self._look_started_at is None:
+                    self._look_started_at = ts
                 sector = compute_look_sector(dx_to_cursor, dy_to_cursor)
-                anim_name = f"look_{sector}"
+                elapsed_ms = max(0.0, (ts - self._look_started_at) * 1000.0)
+                phase_ms = elapsed_ms % LOOK_BLINK_PERIOD_MS
+                is_blinking = phase_ms >= (LOOK_BLINK_PERIOD_MS - LOOK_BLINK_DURATION_MS)
+                anim_name = f"look_blink_{sector}" if is_blinking else f"look_{sector}"
                 self._sync_anim_clock_locked(anim_name, ts)
                 return RenderDecision(anim_name, 0, f"idle:{anim_name}")
 
             return self._resolve_frame_locked("idle", ts, mode_label="idle")
 
         self._looking_active = False
+        self._look_started_at = None
         anim_name = STATE_TO_ANIMATION[agg_state]
         return self._resolve_frame_locked(anim_name, ts, mode_label=agg_state)
 

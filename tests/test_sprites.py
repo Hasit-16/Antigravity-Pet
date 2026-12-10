@@ -51,6 +51,13 @@ class SpriteSheetTests(unittest.TestCase):
             img = Image.frombytes("RGBA", (128, 139), pose.rgba)
             self.assertIsNotNone(img.getbbox(), f"Empty look pose {sector}")
 
+        self.assertEqual(len(sheet.look_blink_poses), LOOK_DIRECTIONS)
+        for sector, blink_pose in enumerate(sheet.look_blink_poses):
+            img = Image.frombytes("RGBA", (128, 139), blink_pose.rgba)
+            self.assertIsNotNone(img.getbbox(), f"Empty look blink pose {sector}")
+            self.assertEqual(len(blink_pose.premultiplied_bgra), 128 * 139 * 4)
+        self.assertNotEqual(sheet.get_frame("look_0", 0).rgba, sheet.get_frame("look_blink_0", 0).rgba)
+
     def test_exact_frame_durations_and_last_frame_loop_delay(self) -> None:
         expected = {
             "idle": (280, 110, 110, 140, 140, 320),

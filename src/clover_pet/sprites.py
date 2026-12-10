@@ -6,12 +6,17 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter
 
 try:
     import numpy as np
 except ImportError:  # pragma: no cover
     np = None  # type: ignore[assignment]
+
+try:
+    import cv2
+except ImportError:  # pragma: no cover
+    cv2 = None  # type: ignore[assignment]
 
 if TYPE_CHECKING:
     from .pets import PetProfile
@@ -211,6 +216,124 @@ def _bleed_rgb_into_transparent(rgba_img: Image.Image, passes: int = 2) -> Image
 
 
 _CELL_CACHE: dict[tuple[str, float, int, int], list[list[tuple[Image.Image, Image.Image]]]] = {}
+_LOOK_BLINK_CACHE: dict[tuple[str, float, int, int, int, int], list[tuple[Image.Image, Image.Image]]] = {}
+
+
+def synthesize_look_blink_channels(
+    rgb_cell: Image.Image,
+    alpha_cell: Image.Image,
+) -> tuple[Image.Image, Image.Image]:
+    """Generate a same-direction closed-eye variant for a look pose cell."""
+    if np is None or cv2 is None:
+        return rgb_cell, alpha_cell
+
+    rgb_arr = np.array(rgb_cell, dtype=np.uint8)
+    alpha = np.array(alpha_cell, dtype=np.uint8)
+    h, w = alpha.shape
+    rgb_i16 = rgb_arr.astype(np.int16)
+
+    roi = np.zeros((h, w), dtype=bool)
+    roi[int(h * 0.24) : int(h * 0.63), int(w * 0.24) : int(w * 0.78)] = True
+
+    r_ch, g_ch, b_ch = rgb_i16[:, :, 0], rgb_i16[:, :, 1], rgb_i16[:, :, 2]
+    neutral = (np.abs(r_ch - b_ch) < 24) & (np.abs(r_ch - g_ch) < 20)
+    white = roi & (alpha > 200) & (r_ch > 218) & (g_ch > 218) & (b_ch > 215) & neutral
+    fur_mask = (alpha > 220) & (b_ch > r_ch + 8) & (r_ch >= 162) & (r_ch < 210)
+    blush_mask = (r_ch - g_ch > 22) & (r_ch - b_ch > 20)
+    iris = roi & (alpha > 200) & (r_ch < 135) & (g_ch < 100) & (b_ch < 85)
+
+    rad = max(2, round(w * 0.032))
+    k_eye = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (rad * 2 + 1, rad * 2 + 1))
+    white_dil = cv2.dilate(white.astype(np.uint8), k_eye) > 0
+    eye_candidates = (white | (white_dil & iris)).astype(np.uint8)
+
+    num, labels, stats, _ = cv2.connectedComponentsWithStats(eye_candidates, connectivity=8)
+    min_area = max(6, round((w * h) * 0.0010))
+    max_area = round((w * h) * 0.025)
+    comps: list[tuple[int, int]] = []
+    for lbl in range(1, num):
+        area = int(stats[lbl, cv2.CC_STAT_AREA])
+        w_count = int(np.sum(white & (labels == lbl)))
+        if min_area <= area <= max_area and w_count >= max(2, min_area // 4):
+            comps.append((area, lbl))
+    comps.sort(reverse=True)
+    kept = comps[:2]
+    if not kept:
+        return rgb_cell, alpha_cell
+
+    out_rgb = rgb_arr.copy()
+    eye_boxes: list[tuple[int, int, int, int]] = []
+    pad_rad = max(2, round(w * 0.022))
+    k_pad = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (pad_rad * 2 + 1, pad_rad * 2 + 1))
+    ring_rad = max(4, round(w * 0.052))
+    k_ring = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (ring_rad * 2 + 1, ring_rad * 2 + 1))
+
+    for _area, lbl in kept:
+        comp = (labels == lbl).astype(np.uint8)
+        ys, xs = np.where(comp > 0)
+        x0, y0, x1, y1 = int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max())
+        padded = cv2.dilate(comp, k_pad) > 0
+        ring = (cv2.dilate(padded.astype(np.uint8), k_ring) > 0) & (~padded) & fur_mask
+        if np.any(ring):
+            fill_col = np.median(rgb_arr[ring], axis=0).astype(np.uint8)
+        else:
+            fill_col = np.array([174, 187, 200], dtype=np.uint8)
+        clean_mask = (comp > 0) | (padded & (~fur_mask) & (~blush_mask))
+        out_rgb[clean_mask] = fill_col
+        eye_boxes.append((x0, y0, x1, y1))
+
+    out_rgba = Image.fromarray(out_rgb, mode="RGB").convert("RGBA")
+    out_rgba.putalpha(alpha_cell)
+
+    ss = 4
+    overlay = Image.new("RGBA", (w * ss, h * ss), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(overlay)
+    stroke_w = max(4, round(w * 0.017 * ss))
+    for x0, y0, x1, y1 in eye_boxes:
+        ew = max(4, x1 - x0 + 1)
+        eh = max(4, y1 - y0 + 1)
+        cy = (y0 + y1) / 2.0 + eh * 0.10
+        pad_x = max(1.0, ew * 0.08)
+        draw.arc(
+            ((x0 + pad_x) * ss, (cy - eh * 0.30) * ss, (x1 - pad_x) * ss, (cy + eh * 0.30) * ss),
+            start=12,
+            end=168,
+            fill=(88, 52, 34, 255),
+            width=stroke_w,
+        )
+    out_rgba.alpha_composite(overlay.resize((w, h), Image.Resampling.LANCZOS))
+    return out_rgba.convert("RGB"), out_rgba.getchannel("A")
+
+
+def _get_cached_look_blink_channels(
+    path: Path,
+    grid: list[list[tuple[Image.Image, Image.Image]]],
+    cols: int,
+    rows: int,
+    look_start_row: int,
+    look_count: int,
+) -> list[tuple[Image.Image, Image.Image]]:
+    """Return cached synthesized blink (rgb, alpha) channels for look poses."""
+    if look_count <= 0 or look_start_row >= rows:
+        return []
+    stat = path.stat()
+    key = (str(path.resolve()), stat.st_mtime, cols, rows, look_start_row, look_count)
+    if key in _LOOK_BLINK_CACHE:
+        return _LOOK_BLINK_CACHE[key]
+
+    blinks: list[tuple[Image.Image, Image.Image]] = []
+    for idx in range(look_count):
+        r = look_start_row + (idx // cols)
+        c = idx % cols
+        if r >= rows:
+            break
+        rgb_c, alpha_c = grid[r][c]
+        blinks.append(synthesize_look_blink_channels(rgb_c, alpha_c))
+
+    if len(_LOOK_BLINK_CACHE) > 8:
+        _LOOK_BLINK_CACHE.clear()
+    _LOOK_BLINK_CACHE[key] = blinks
+    return blinks
 
 
 def _get_cached_grid_channels(
@@ -307,9 +430,11 @@ class SpriteSheet:
         frame_height: int,
         source_size: tuple[int, int],
         specs: dict[str, AnimationSpec] | None = None,
+        look_blink_poses: list[SpriteFrame] | None = None,
     ) -> None:
         self.animations = animations
         self.look_poses = look_poses
+        self.look_blink_poses = look_blink_poses if look_blink_poses is not None else list(look_poses)
         self.frame_width = frame_width
         self.frame_height = frame_height
         self.source_size = source_size
@@ -325,9 +450,9 @@ class SpriteSheet:
     ) -> "SpriteSheet":
         """Load and slice the 8x11 RGBA sprite sheet into uniformly sized frames."""
         (sheet_w, sheet_h), grid = _get_cached_grid_channels(path, GRID_COLUMNS, GRID_ROWS, edge_smoothing)
+        blink_grid = _get_cached_look_blink_channels(path, grid, GRID_COLUMNS, GRID_ROWS, 9, LOOK_DIRECTIONS)
 
-        def slice_and_resize(row: int, col: int) -> SpriteFrame:
-            rgb_c, alpha_c = grid[row][col]
+        def _make_frame(rgb_c: Image.Image, alpha_c: Image.Image) -> SpriteFrame:
             cell = _resize_channels(rgb_c, alpha_c, target_width, target_height, edge_smoothing=edge_smoothing)
             raw_rgba = cell.tobytes("raw", "RGBA")
             return SpriteFrame(
@@ -336,6 +461,10 @@ class SpriteSheet:
                 rgba=raw_rgba,
                 premultiplied_bgra=rgba_to_premultiplied_bgra(raw_rgba),
             )
+
+        def slice_and_resize(row: int, col: int) -> SpriteFrame:
+            rgb_c, alpha_c = grid[row][col]
+            return _make_frame(rgb_c, alpha_c)
 
         animations: dict[str, list[SpriteFrame]] = {}
         for name, spec in ANIMATION_SPECS.items():
@@ -349,6 +478,8 @@ class SpriteSheet:
             col = idx % GRID_COLUMNS
             look_poses.append(slice_and_resize(row, col))
 
+        look_blink_poses = [_make_frame(rgb_c, alpha_c) for rgb_c, alpha_c in blink_grid]
+
         return cls(
             animations=animations,
             look_poses=look_poses,
@@ -356,6 +487,7 @@ class SpriteSheet:
             frame_height=target_height,
             source_size=(sheet_w, sheet_h),
             specs=dict(ANIMATION_SPECS),
+            look_blink_poses=look_blink_poses,
         )
 
     @classmethod
@@ -370,13 +502,14 @@ class SpriteSheet:
         """Load and slice any custom PetProfile sprite sheet safely."""
         cols = max(1, profile.columns)
         rows = max(1, profile.rows)
-        (sheet_w, sheet_h), grid = _get_cached_grid_channels(Path(profile.sprite_path), cols, rows, edge_smoothing)
+        sprite_path = Path(profile.sprite_path)
+        (sheet_w, sheet_h), grid = _get_cached_grid_channels(sprite_path, cols, rows, edge_smoothing)
+        blink_grid = _get_cached_look_blink_channels(
+            sprite_path, grid, cols, rows, profile.look_start_row, profile.look_count
+        )
         specs = build_specs_from_profile(profile, timing_overrides=timing_overrides)
 
-        def slice_and_resize(row: int, col: int) -> SpriteFrame:
-            safe_row = min(max(0, row), rows - 1)
-            safe_col = min(max(0, col), cols - 1)
-            rgb_c, alpha_c = grid[safe_row][safe_col]
+        def _make_frame(rgb_c: Image.Image, alpha_c: Image.Image) -> SpriteFrame:
             cell = _resize_channels(rgb_c, alpha_c, target_width, target_height, edge_smoothing=edge_smoothing)
             raw_rgba = cell.tobytes("raw", "RGBA")
             return SpriteFrame(
@@ -385,6 +518,12 @@ class SpriteSheet:
                 rgba=raw_rgba,
                 premultiplied_bgra=rgba_to_premultiplied_bgra(raw_rgba),
             )
+
+        def slice_and_resize(row: int, col: int) -> SpriteFrame:
+            safe_row = min(max(0, row), rows - 1)
+            safe_col = min(max(0, col), cols - 1)
+            rgb_c, alpha_c = grid[safe_row][safe_col]
+            return _make_frame(rgb_c, alpha_c)
 
         animations: dict[str, list[SpriteFrame]] = {}
         for name, spec in specs.items():
@@ -408,6 +547,8 @@ class SpriteSheet:
                     break
                 look_poses.append(slice_and_resize(r, c))
 
+        look_blink_poses = [_make_frame(rgb_c, alpha_c) for rgb_c, alpha_c in blink_grid]
+
         return cls(
             animations=animations,
             look_poses=look_poses,
@@ -415,10 +556,19 @@ class SpriteSheet:
             frame_height=target_height,
             source_size=(sheet_w, sheet_h),
             specs=specs,
+            look_blink_poses=look_blink_poses,
         )
 
     def get_frame(self, animation_name: str, frame_index: int) -> SpriteFrame:
-        """Return the frame for a named animation or look pose (`look_0`..`look_15`)."""
+        """Return the frame for a named animation or look pose (`look_0`..`look_15` / `look_blink_*`)."""
+        if animation_name.startswith("look_blink_"):
+            if self.look_blink_poses:
+                sector = int(animation_name.split("_", 2)[2]) % len(self.look_blink_poses)
+                return self.look_blink_poses[sector]
+            if self.look_poses:
+                sector = int(animation_name.split("_", 2)[2]) % len(self.look_poses)
+                return self.look_poses[sector]
+            return self.animations["idle"][0]
         if animation_name.startswith("look_"):
             if self.look_poses:
                 sector = int(animation_name.split("_", 1)[1]) % len(self.look_poses)

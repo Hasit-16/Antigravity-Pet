@@ -63,6 +63,11 @@ class StateMachineTests(unittest.TestCase):
         self.assertEqual(sm.step(340, 0, now=1.8).animation_name, "idle")
         self.assertEqual(sm.step(280, 0, now=1.9).animation_name, "look_4")
 
+        # Periodic same-direction blink triggers for 300 ms (2.90s..3.20s) without changing sector
+        self.assertEqual(sm.step(280, 0, now=4.75).animation_name, "look_4")
+        self.assertEqual(sm.step(0, -280, now=4.95).animation_name, "look_blink_0")
+        self.assertEqual(sm.step(0, -280, now=5.15).animation_name, "look_0")
+
     def test_recoverable_tool_error_vs_actual_task_failure(self) -> None:
         sm = CloverStateMachine()
         # Agent starts working and hits a failing tool call

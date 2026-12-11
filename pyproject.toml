@@ -9,6 +9,8 @@ description = "Clover — transparent Windows desktop pet for Google Antigravity
 requires-python = ">=3.11"
 dependencies = [
     "pillow>=10.0.0",
+    "numpy>=1.26.0",
+    "opencv-python>=4.8.0",
 ]
 
 [project.scripts]

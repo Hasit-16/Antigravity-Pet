@@ -56,6 +56,7 @@ def main(argv: list[str] | None = None) -> int:
         close_exit_px=close_exit,
         far_enter_px=far_enter,
         far_exit_px=far_exit,
+        look_timeout_s=config.look_timeout_s,
     )
     state_machine.set_animation_specs(sprites.specs)
 

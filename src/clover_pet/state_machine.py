@@ -52,6 +52,8 @@ SESSION_STALE_SECONDS = 600.0
 LOOK_SWEEP_FPS = 8.0
 LOOK_BLINK_PERIOD_MS = 3200.0
 LOOK_BLINK_DURATION_MS = 300.0
+LOOK_INACTIVITY_TIMEOUT_S = 20.0
+CURSOR_MOVE_DEADBAND_PX = 1.5
 
 
 def compute_look_sector(dx: float, dy: float) -> int:
@@ -90,15 +92,20 @@ class CloverStateMachine:
         close_exit_px: float = 54.0,
         far_enter_px: float = 320.0,
         far_exit_px: float = 360.0,
+        look_timeout_s: float = LOOK_INACTIVITY_TIMEOUT_S,
     ) -> None:
         self._lock = threading.Lock()
         self._close_enter_px = close_enter_px
         self._close_exit_px = close_exit_px
         self._far_enter_px = far_enter_px
         self._far_exit_px = far_exit_px
+        self._look_timeout_s = max(0.0, float(look_timeout_s))
         self._sessions: dict[str, SessionStatus] = {}
         self._looking_active = False
         self._look_started_at: float | None = None
+        self._look_last_activity_at: float | None = None
+        self._last_cursor_pos: tuple[float, float] | None = None
+        self._look_timed_out = False
         self._dragging = False
         self._drag_anim = "run_right"
         self._manual_mode: str | None = None
@@ -292,28 +299,56 @@ class CloverStateMachine:
                 anim_name = self._drag_anim
                 return self._resolve_frame_locked(anim_name, ts, mode_label=f"dragging:{anim_name}")
 
+            cursor_moved = self._update_cursor_moved_locked(dx_to_cursor, dy_to_cursor)
+
             if self._manual_mode is not None:
                 return self._resolve_manual_locked(dx_to_cursor, dy_to_cursor, ts)
 
-            return self._resolve_auto_locked(dx_to_cursor, dy_to_cursor, ts)
+            return self._resolve_auto_locked(dx_to_cursor, dy_to_cursor, ts, cursor_moved)
+
+    def _update_cursor_moved_locked(self, dx: float, dy: float) -> bool:
+        if self._last_cursor_pos is None:
+            self._last_cursor_pos = (dx, dy)
+            return False
+        lx, ly = self._last_cursor_pos
+        if math.hypot(dx - lx, dy - ly) > CURSOR_MOVE_DEADBAND_PX:
+            self._last_cursor_pos = (dx, dy)
+            self._look_timed_out = False
+            return True
+        return False
 
     def _resolve_auto_locked(
         self,
         dx_to_cursor: float,
         dy_to_cursor: float,
         ts: float,
+        cursor_moved: bool = False,
     ) -> RenderDecision:
         agg_state = self._aggregate_state_locked()
         if agg_state == "idle":
             dist = math.hypot(dx_to_cursor, dy_to_cursor)
+
             if self._looking_active:
+                if cursor_moved or self._look_last_activity_at is None:
+                    self._look_last_activity_at = ts
+                inactive_s = ts - self._look_last_activity_at
                 if dist <= self._close_enter_px or dist >= self._far_exit_px:
                     self._looking_active = False
                     self._look_started_at = None
+                    self._look_last_activity_at = None
+                    self._look_timed_out = False
+                elif self._look_timeout_s > 0.0 and inactive_s >= self._look_timeout_s:
+                    self._looking_active = False
+                    self._look_started_at = None
+                    self._look_last_activity_at = None
+                    self._look_timed_out = True
             else:
-                if self._close_exit_px <= dist <= self._far_enter_px:
+                if dist <= self._close_enter_px or dist >= self._far_exit_px:
+                    self._look_timed_out = False
+                elif not self._look_timed_out and self._close_exit_px <= dist <= self._far_enter_px:
                     self._looking_active = True
                     self._look_started_at = ts
+                    self._look_last_activity_at = ts
 
             if self._looking_active:
                 if self._look_started_at is None:
@@ -330,6 +365,8 @@ class CloverStateMachine:
 
         self._looking_active = False
         self._look_started_at = None
+        self._look_last_activity_at = None
+        self._look_timed_out = False
         anim_name = STATE_TO_ANIMATION[agg_state]
         return self._resolve_frame_locked(anim_name, ts, mode_label=agg_state)
 

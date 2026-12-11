@@ -1,20 +1,29 @@
-# Clover — Antigravity Windows Desktop Pet (V2)
+# Antigravity Pet
 
-Clover is a lightweight, transparent, always-on-top Windows desktop companion that floats near Google Antigravity and reacts to live agent lifecycle hooks, with a standalone dark Pet Manager for custom PNG/SVG pets, live resizing, and behavior tuning.
+A lightweight, transparent, always-on-top Windows desktop companion for **Google Antigravity** (featuring **Clover** the baby elephant and support for custom PNG/SVG pets).
 
-## Quick Start
+It floats near your IDE, tracks your cursor across 16 directions with natural blinking, and reacts live to Antigravity's agent lifecycle hooks.
 
-1. **Launch Clover** on your interactive Windows desktop:
-   - Double-click `launch_clover.pyw` in File Explorer, **or**
-   - Press `Win + R` (or open PowerShell) and run:
-     ```powershell
-     pythonw "d:\Projects\Antigravity Pet\launch_clover.pyw"
-     ```
-2. **Verify Clover is running & receiving events**:
+---
+
+## Quick Start (Windows)
+
+1. **Clone the repository** (requires Python 3.11+):
    ```powershell
-   Invoke-RestMethod http://127.0.0.1:47821/health
+   git clone https://github.com/Hasit-16/Antigravity-Pet.git
+   cd Antigravity-Pet
    ```
-   You should also see Clover's elephant icon in the Windows system tray.
+2. **Double-click `setup.bat`** in the folder.
+   - Installs Python dependencies (`pillow`, `numpy`, `opencv-python`).
+   - Connects Antigravity lifecycle hooks globally (`~/.gemini/config/hooks.json`).
+   - Creates a **Start Menu** shortcut (`Antigravity Pet`) with Clover's icon.
+   - Launches the pet immediately.
+3. **Launch anytime from Windows Search**:
+   Press the **Windows** key, type **`Antigravity Pet`**, and click it.
+
+> Standalone `.exe` downloads on GitHub Releases are planned for a future release.
+
+---
 
 ## Supported Antigravity Surfaces
 
@@ -25,41 +34,54 @@ Global hooks in `~/.gemini/config/hooks.json` monitor **all workspaces** across:
 
 > Note: Passive inline Tab/Supercomplete suggestions in Antigravity IDE do not run the agent loop and do not emit lifecycle hooks.
 
+---
+
+## Features & Controls
+
+- **Antigravity Pet Manager** (`Right-click → Pet Manager...` or `http://127.0.0.1:47821/ui`):
+  - Switch pets or upload custom **PNG / SVG** sprite sheets with editable grid layouts and millisecond frame timings.
+  - Resize smoothly (`64–288 px`) via slider, editable pixel box, right-click **Size** menu, or **`Ctrl + MouseWheel`** on the pet.
+  - Configure **Eye Tracking** (`Center Deadzone`, `Follow Distance`), **Visibility Mode** (`Always on screen` vs `Only when Antigravity is active`), **Double-Click Action** (`Wave` / `Jump`), **Hover Status Pill**, **Notification Chimes**, and **Start with Windows**.
+- **Dark Right-Click Menu** (on the pet or system tray icon):
+  - Live `{Pet Name} · {Status}` header, **Test animations**, **Size**, **Snap near Corner**, quick toggles, **Hide/Show Pet**, and **Quit**.
+- **Drag-to-Move**: Left-click and drag anywhere (`run_right` / `run_left` play dynamically; position is saved).
+
+---
+
 ## Verified Event & Interaction Mapping
 
-| Clover Reaction | Row / Frames | Durations (ms) | Trigger (Live Hook or Local Interaction) | Notes |
+| Reaction | Row / Frames | Durations (ms) | Trigger (Live Hook or Local Interaction) | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| **Idle & Blink** | Row `0` (`6`) | `280, 110, 110, 140, 140, 320` | Startup, `SessionStart`, `Stop(USER_CANCELED)`, post-`review` (`6s`) / post-`failed` (`8s`) timeout, cursor near center (`<= 42px`), or cursor far away (`>= 360px`) | Default resting state; honors full `320ms` final delay |
-| **16-Dir Mouse Look** | Rows `9–10` (`16`) | Held per direction | Cursor around Clover (`54px .. 320px` from center) while `idle` | Holds closest `22.5°` clockwise pose until cursor moves to another sector or leaves the range |
+| **Idle & Blink** | Row `0` (`6`) | `280, 110, 110, 140, 140, 320` | Startup, `SessionStart`, `Stop(USER_CANCELED)`, post-`review` (`6s`) / post-`failed` (`8s`) timeout, cursor near center, far away, or still for `20s` | Default resting state; honors full `320ms` final delay |
+| **16-Dir Eye Tracking** | Rows `9–10` (`16`) | Held per direction (`300ms` blink every `3.2s`) | Cursor around pet (`54px .. 320px` from center) while `idle` | Holds closest `22.5°` clockwise pose with same-direction blinks; returns to `idle` after `20s` of no cursor movement (resets when moved) |
 | **Working (Focused)** | Row `7` (`6`) | `120, 120, 120, 120, 120, 220` | `PreInvocation`, `PreToolUse` (non-input tools), `PostInvocation`, `PostToolUse` (no `error`) | Loops while agent is active |
-| **Waiting (Expectant)** | Row `6` (`6`) | `150, 150, 150, 150, 150, 260` | `PreToolUse` with `toolCall.name == "ask_question"` | Clears on `PostToolUse(ask_question)` or `Stop`; permission prompts are an event gap |
-| **Recoverable Tool Error** | Row `5` (`8`, brief) -> Row `7` | `140×7, 240` | `PostToolUse` with non-empty `error` | Brief `1.2s` droop that snaps back to `working` on next `PreInvocation`/`PreToolUse` or timeout |
+| **Waiting (Expectant)** | Row `6` (`6`) | `150, 150, 150, 150, 150, 260` | `PreToolUse` with `toolCall.name == "ask_question"` | Clears on `PostToolUse(ask_question)` or `Stop`; tool approval prompts are an event gap |
+| **Recoverable Tool Error** | Row `5` (`8`, brief) → Row `7` | `140×7, 240` | `PostToolUse` with non-empty `error` | Brief `1.2s` droop that snaps back to `working` on next `PreInvocation`/`PreToolUse` or timeout |
 | **Task Failed (Terminal)** | Row `5` (`8`, sustained) | `140×7, 240` | `Stop` with non-empty `error` or `terminationReason` in `ERROR`, `MAX_*`, `TERMINAL_CUSTOM_HOOK` | Holds `8s` (or until clicked / next prompt) |
 | **Review (Curious)** | Row `8` (`6`) | `150, 150, 150, 150, 150, 280` | `Stop` with empty `error` and `NO_TOOL_CALL` / `INJECTED_RESPONSE` / `TERMINAL_STEP_TYPE` | Holds `6s` (or until clicked / next prompt) |
-| **Run Right / Run Left** | Row `1` (`8`) / Row `2` (`8`) | `120×7, 220` | Left-click + drag Clover right or left | Also in **Test animations** |
-| **Wave / Jump** | Row `3` (`4`) / Row `4` (`5`) | `140×3, 280` / `140×4, 280` | **Test animations** menu (manual in V1) | Plays 2 cycles then returns to live state |
+| **Run Right / Run Left** | Row `1` (`8`) / Row `2` (`8`) | `120×7, 220` | Left-click + drag pet right or left | Also in **Test animations** |
+| **Wave / Jump** | Row `3` (`4`) / Row `4` (`5`) | `140×3, 280` / `140×4, 280` | Double-click or **Test animations** menu | Wave plays `4` cycles; Jump plays `2` cycles |
 
-## How to Test Everything
+---
 
-### 1. Interactive Desktop, Pet Manager & Menu Checks
-Right-click Clover (or its tray icon):
-- **Pet Manager...**: Opens `http://127.0.0.1:47821/ui` to switch or upload custom PNG/SVG pets, tune frame timings and Eye Tracking sliders, toggle `Only when Antigravity active`, hover status pills, chimes, and Windows auto-start.
-- **Test animations**: Preview `Idle & Blink`, `Working`, `Waiting`, `Review`, `Failed`, `Run Right`, `Run Left`, `Wave`, `Jump`, `Look 16-Dir Sweep`, and `Resume Live Mode`.
-- **Size** (or `Ctrl + MouseWheel` on pet): Resize smoothly between `64 px` and `288 px`.
-- **Double-click** pet to trigger `Wave` / `Jump`.
-- **Snap near Corner**, **Only when Antigravity active**, **Always on top**, **Notification chimes**, **Hide/Show Pet**, and **Quit**.
+## Uninstall
 
-### 2. Synthetic Hook Scenarios
-With Clover running, simulate full lifecycle sequences from PowerShell:
+Double-click **`uninstall.bat`** in the repo folder to close the running pet, remove the **Antigravity Pet** Start Menu shortcut, and remove the `clover-pet` entry from `~/.gemini/config/hooks.json`.
+
+---
+
+## Development & Tests
+
+Run the unit and integration test suite:
 ```powershell
-python "d:\Projects\Antigravity Pet\scripts\test_events.py" normal
-python "d:\Projects\Antigravity Pet\scripts\test_events.py" waiting
-python "d:\Projects\Antigravity Pet\scripts\test_events.py" recoverable_error
-python "d:\Projects\Antigravity Pet\scripts\test_events.py" task_failed
+$env:PYTHONPATH = "src"
+python -m unittest discover -s tests -v
 ```
 
-### 3. Automated Unit & Relay Tests
+Simulate Antigravity hook sequences against a running pet:
 ```powershell
-$env:PYTHONPATH = "d:\Projects\Antigravity Pet\src"
-python -m unittest discover -s "d:\Projects\Antigravity Pet\tests" -v
+python scripts\test_events.py normal
+python scripts\test_events.py waiting
+python scripts\test_events.py recoverable_error
+python scripts\test_events.py task_failed
 ```

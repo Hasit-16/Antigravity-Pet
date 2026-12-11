@@ -68,6 +68,31 @@ class StateMachineTests(unittest.TestCase):
         self.assertEqual(sm.step(0, -280, now=4.95).animation_name, "look_blink_0")
         self.assertEqual(sm.step(0, -280, now=5.15).animation_name, "look_0")
 
+    def test_cursor_tracking_inactivity_timeout_and_reset_on_move(self) -> None:
+        sm = CloverStateMachine(
+            close_enter_px=42.0,
+            close_exit_px=54.0,
+            far_enter_px=320.0,
+            far_exit_px=360.0,
+            look_timeout_s=20.0,
+        )
+        # Cursor enters look ring at t=1.0
+        self.assertEqual(sm.step(200, 0, now=1.0).animation_name, "look_4")
+
+        # Stillness for 15s keeps looking; moving cursor at t=16.0 resets the 20s timer
+        self.assertEqual(sm.step(200, 0, now=16.0).animation_name, "look_4")
+        self.assertEqual(sm.step(210, 0, now=16.5).animation_name, "look_4")
+
+        # 19.9s after the move at t=16.5 (t=36.4): still actively looking (not timed out at t=21.0!)
+        self.assertIn(sm.step(210, 0, now=36.4).animation_name, ("look_4", "look_blink_4"))
+
+        # At 20.0s of continuous stillness (t=36.5): times out and returns to idle
+        self.assertEqual(sm.step(210, 0, now=36.5).animation_name, "idle")
+        self.assertEqual(sm.step(210, 0, now=40.0).animation_name, "idle")
+
+        # Moving cursor again immediately wakes tracking back up
+        self.assertEqual(sm.step(210, 20, now=40.5).animation_name, "look_4")
+
     def test_recoverable_tool_error_vs_actual_task_failure(self) -> None:
         sm = CloverStateMachine()
         # Agent starts working and hits a failing tool call

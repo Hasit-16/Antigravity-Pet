@@ -1,4 +1,4 @@
-"""Send synthetic Antigravity hook sequences to a running Clover Pet instance."""
+"""Send synthetic Antigravity hook sequences to a running Antigravity Pet instance."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from clover_pet.hook_relay import _resolve_port, forward_event  # noqa: E402
+from antigravity_pet.hook_relay import _resolve_port, forward_event  # noqa: E402
 
 
 def _send_preview(mode: str, port: int) -> None:
@@ -68,13 +68,13 @@ def run_scenario(scenario: str, port: int, delay: float) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Simulate Antigravity events for Clover Pet")
+    parser = argparse.ArgumentParser(description="Simulate Antigravity events for Antigravity Pet")
     parser.add_argument(
         "scenario",
         choices=("normal", "waiting", "recoverable_error", "task_failed", "wave", "jump", "look_sweep", "auto"),
         help="Scenario or manual animation preview to trigger",
     )
-    parser.add_argument("--port", type=int, help="Target Clover HTTP port")
+    parser.add_argument("--port", type=int, help="Target Antigravity Pet HTTP port")
     parser.add_argument("--delay", type=float, default=1.5, help="Seconds between steps in scenarios")
     args = parser.parse_args(argv)
 

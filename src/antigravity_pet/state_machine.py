@@ -1,4 +1,4 @@
-"""Clover state machine: Antigravity hook tracking, error recovery, and 16-dir look."""
+"""Antigravity Pet state machine: Antigravity hook tracking, error recovery, and 16-dir look."""
 
 from __future__ import annotations
 
@@ -83,7 +83,7 @@ class RenderDecision:
     mode_label: str
 
 
-class CloverStateMachine:
+class PetStateMachine:
     """Thread-safe state reducer for Antigravity hooks, mouse look, dragging, and previews."""
 
     def __init__(
@@ -129,7 +129,7 @@ class CloverStateMachine:
             return chime
 
     def status_label(self, now: float | None = None) -> str:
-        """Return a concise status pill label describing Clover's current state."""
+        """Return a concise status pill label describing the pet's current state."""
         ts = time.monotonic() if now is None else now
         with self._lock:
             self._prune_and_expire_locked(ts)
@@ -179,7 +179,7 @@ class CloverStateMachine:
         termination_reason = str(payload.get("terminationReason") or "").strip()
 
         with self._lock:
-            # Live agent activity exits persistent manual previews so Clover stays accurate.
+            # Live agent activity exits persistent manual previews so Antigravity Pet stays accurate.
             if self._manual_mode is not None:
                 self._manual_mode = None
 

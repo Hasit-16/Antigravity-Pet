@@ -712,8 +712,8 @@ class DarkContextMenu:
 
     def __init__(self, hinstance: wintypes.HINSTANCE, on_select: Callable[[int], None]) -> None:
         self._on_select = on_select
-        self._main = _LayeredMenuPanel(hinstance, "CloverDarkMenuMain", noactivate=False)
-        self._sub = _LayeredMenuPanel(hinstance, "CloverDarkMenuSub", noactivate=True)
+        self._main = _LayeredMenuPanel(hinstance, "PetDarkMenuMain", noactivate=False)
+        self._sub = _LayeredMenuPanel(hinstance, "PetDarkMenuSub", noactivate=True)
         self._active_sub_parent_idx: int | None = None
         self._work_rect = (0, 0, 1920, 1080)
         self._opening = False

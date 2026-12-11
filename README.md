@@ -1,6 +1,6 @@
 # Antigravity Pet
 
-A lightweight, transparent, always-on-top Windows desktop companion for **Google Antigravity** (featuring **Clover** the baby elephant and support for custom PNG/SVG pets).
+A lightweight, transparent, always-on-top Windows desktop companion for **Google Antigravity** (featuring **Antigravity Pet** the baby elephant and support for custom PNG/SVG pets).
 
 It floats near your IDE, tracks your cursor across 16 directions with natural blinking, and reacts live to Antigravity's agent lifecycle hooks.
 
@@ -16,7 +16,7 @@ It floats near your IDE, tracks your cursor across 16 directions with natural bl
 2. **Double-click `setup.bat`** in the folder.
    - Installs Python dependencies (`pillow`, `numpy`, `opencv-python`).
    - Connects Antigravity lifecycle hooks globally (`~/.gemini/config/hooks.json`).
-   - Creates a **Start Menu** shortcut (`Antigravity Pet`) with Clover's icon.
+   - Creates a **Start Menu** shortcut (`Antigravity Pet`) with the pet's icon.
    - Launches the pet immediately.
 3. **Launch anytime from Windows Search**:
    Press the **Windows** key, type **`Antigravity Pet`**, and click it.
@@ -66,7 +66,7 @@ Global hooks in `~/.gemini/config/hooks.json` monitor **all workspaces** across:
 
 ## Uninstall
 
-Double-click **`uninstall.bat`** in the repo folder to close the running pet, remove the **Antigravity Pet** Start Menu shortcut, and remove the `clover-pet` entry from `~/.gemini/config/hooks.json`.
+Double-click **`uninstall.bat`** in the repo folder to close the running pet, remove the **Antigravity Pet** Start Menu shortcut, and remove the `antigravity-pet` entry from `~/.gemini/config/hooks.json`.
 
 ---
 

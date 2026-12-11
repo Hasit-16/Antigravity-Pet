@@ -1,4 +1,4 @@
-"""Configuration and path helpers for Clover Pet."""
+"""Configuration and path helpers for Antigravity Pet."""
 
 from __future__ import annotations
 
@@ -18,19 +18,19 @@ def project_root() -> Path:
 
 
 def default_sprite_path() -> Path:
-    """Return the default Clover sprite sheet path."""
-    return project_root() / "assets" / "clover.png"
+    """Return the default Madanyu sprite sheet path."""
+    return project_root() / "assets" / "madanyu.png"
 
 
 def config_dir() -> Path:
-    """Return the local user data directory for Clover Pet."""
-    override = os.environ.get("CLOVER_CONFIG_DIR")
+    """Return the local user data directory for Antigravity Pet."""
+    override = os.environ.get("ANTIGRAVITY_PET_DIR")
     if override:
         return Path(override)
     local_app_data = os.environ.get("LOCALAPPDATA")
     if local_app_data:
-        return Path(local_app_data) / "CloverPet"
-    return Path.home() / ".clover_pet"
+        return Path(local_app_data) / "AntigravityPet"
+    return Path.home() / ".antigravity_pet"
 
 
 def config_file_path() -> Path:
@@ -39,8 +39,8 @@ def config_file_path() -> Path:
 
 
 @dataclass
-class CloverConfig:
-    """User-persisted settings for Clover Pet."""
+class PetConfig:
+    """User-persisted settings for Antigravity Pet."""
 
     port: int = DEFAULT_PORT
     frame_width: int = DEFAULT_FRAME_WIDTH
@@ -56,7 +56,7 @@ class CloverConfig:
     sprite_path: str | None = None
 
     # V2 settings
-    active_pet_id: str = "clover"
+    active_pet_id: str = "madanyu"
     visibility_mode: str = "always"  # "always" | "antigravity_only"
     follow_ide: bool = False
     double_click_action: str = "wave"  # "wave" | "jump" | "alternate"
@@ -68,7 +68,7 @@ class CloverConfig:
     timing_overrides: dict[str, list[int]] = field(default_factory=dict)
 
     @classmethod
-    def load(cls) -> "CloverConfig":
+    def load(cls) -> "PetConfig":
         """Load config from disk, falling back to defaults on missing or invalid JSON."""
         path = config_file_path()
         if not path.exists():

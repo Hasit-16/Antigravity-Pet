@@ -54,6 +54,13 @@ PET_MANAGER_HTML = r"""<!doctype html>
     background: var(--accent-soft); color: var(--accent); border: 1px solid rgba(138,180,248,0.28);
   }
   .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+  .dot.offline { background: var(--err); }
+  .offline-banner {
+    display: none; margin-bottom: 18px; padding: 12px 16px; border-radius: 12px;
+    background: rgba(242, 139, 130, 0.10); border: 1px solid rgba(242, 139, 130, 0.45);
+    color: var(--text); font-size: 13px;
+  }
+  .offline-banner b { color: var(--err); }
   .header-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   button, select, input[type="text"], input[type="number"] {
     font-family: inherit; font-size: 13px; color: var(--text);
@@ -133,11 +140,17 @@ PET_MANAGER_HTML = r"""<!doctype html>
       </div>
     </div>
     <div class="header-actions">
-      <span class="pill"><span class="dot"></span><span id="liveStatus">Idle</span></span>
+      <span class="pill"><span id="statusDot" class="dot"></span><span id="liveStatus">Idle</span></span>
       <button onclick="sendCommand('snap')" title="Move pet back near the bottom-right corner of Antigravity">Snap near Corner</button>
       <button id="hideBtn" onclick="toggleHidden()">Hide Pet</button>
     </div>
   </header>
+
+  <div id="offlineBanner" class="offline-banner">
+    <b>Pet is closed (Offline).</b> Clicking <b>Quit</b> closes the desktop pet and its local server, so this page cannot restart it directly.
+    Re-open it from <b>Windows Search &rarr; Antigravity Pet</b> or run <code>launch_pet.pyw</code>, and this page will reconnect automatically.
+    <span class="muted">(Tip: use <b>Hide</b> in the right-click menu next time if you want to keep Pet Manager connected.)</span>
+  </div>
 
   <div class="grid">
     <!-- Pet Library -->
@@ -163,7 +176,7 @@ PET_MANAGER_HTML = r"""<!doctype html>
         </div>
         <div class="form-grid">
           <label class="field">Pet ID (leave blank for new)<input id="fPetId" type="text" placeholder="auto-generated" /></label>
-          <label class="field">Display Name<input id="fName" type="text" placeholder="Clover" /></label>
+          <label class="field">Display Name<input id="fName" type="text" placeholder="Madanyu" /></label>
           <label class="field">Columns<input id="fCols" type="number" min="1" max="32" value="8" /></label>
           <label class="field">Rows<input id="fRows" type="number" min="1" max="32" value="11" /></label>
           <label class="field">Look Start Row (0-based)<input id="fLookRow" type="number" min="0" max="31" value="9" /></label>
@@ -319,6 +332,7 @@ let state = null;
 let uploadedPngDataUrl = null;
 let uploadedSvgText = null;
 let isSliderDragging = false;
+let isOffline = false;
 let lastRenderedConfigJson = "";
 const ANIM_ORDER = ["idle","run_right","run_left","wave","jump","failed","waiting","working","review"];
 
@@ -329,14 +343,35 @@ function showToast(msg) {
   setTimeout(() => t.classList.remove("show"), 1800);
 }
 
+function setOffline(offline) {
+  isOffline = offline;
+  const dot = document.getElementById("statusDot");
+  const banner = document.getElementById("offlineBanner");
+  if (dot) dot.classList.toggle("offline", offline);
+  if (banner) banner.style.display = offline ? "block" : "none";
+  if (offline) {
+    document.getElementById("liveStatus").textContent = "Offline (Pet Quit)";
+  }
+  document.querySelectorAll(".active-badge").forEach(el => {
+    el.textContent = offline ? "Selected (Offline)" : "Active";
+  });
+}
+
 async function api(path, method="GET", body=null) {
   const opts = { method, headers: {} };
   if (body !== null) {
     opts.headers["Content-Type"] = "application/json";
     opts.body = JSON.stringify(body);
   }
-  const r = await fetch(path, opts);
-  return await r.json();
+  try {
+    const r = await fetch(path, opts);
+    if (isOffline) setOffline(false);
+    return await r.json();
+  } catch (err) {
+    setOffline(true);
+    if (method !== "GET") showToast("Pet is offline — launch Antigravity Pet to reconnect");
+    throw err;
+  }
 }
 
 function drawThumb(canvas, url, cols, rows) {
@@ -386,7 +421,7 @@ function renderState(forceFull = true) {
       <div class="pet-top">
         <div class="pet-thumb"><canvas width="100" height="108"></canvas></div>
         <div>
-          <div style="font-weight:600">${escapeHtml(pet.name)} ${isActive ? '<span class="pill" style="padding:2px 7px;font-size:10px;margin-left:4px">Active</span>' : ''}</div>
+          <div style="font-weight:600">${escapeHtml(pet.name)} ${isActive ? `<span class="pill active-badge" style="padding:2px 7px;font-size:10px;margin-left:4px">${isOffline ? "Selected (Offline)" : "Active"}</span>` : ''}</div>
           <div class="muted">${pet.columns}&times;${pet.rows} grid${pet.source_svg_path ? " &middot; SVG" : ""}</div>
         </div>
       </div>
@@ -625,11 +660,12 @@ refresh();
 setInterval(async () => {
   if (isSliderDragging) return;
   try {
+    const wasOffline = isOffline;
     const next = await api("/api/state");
     document.getElementById("liveStatus").textContent = next.statusLabel || "Idle";
     const nextCfgJson = JSON.stringify(next.config);
-    if (nextCfgJson !== lastRenderedConfigJson) {
-      const petChanged = !state || next.config.active_pet_id !== state.config.active_pet_id;
+    if (wasOffline || nextCfgJson !== lastRenderedConfigJson) {
+      const petChanged = wasOffline || !state || next.config.active_pet_id !== state.config.active_pet_id;
       state = next;
       lastRenderedConfigJson = nextCfgJson;
       const activeTag = document.activeElement && document.activeElement.tagName;

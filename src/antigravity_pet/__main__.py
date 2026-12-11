@@ -1,21 +1,21 @@
-"""Entry point for running Clover Pet."""
+"""Entry point for running Antigravity Pet."""
 
 from __future__ import annotations
 
 import argparse
 from pathlib import Path
 
-from .config import CloverConfig
+from .config import PetConfig
 from .pets import PetLibrary
-from .server import CloverHTTPServer
+from .server import PetHTTPServer
 from .sprites import SpriteSheet
-from .state_machine import CloverStateMachine
-from .window_win32 import CloverOverlayWindow
+from .state_machine import PetStateMachine
+from .window_win32 import PetOverlayWindow
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Clover — Google Antigravity desktop pet")
-    parser.add_argument("--sprite", type=Path, help="Path to 8x11 RGBA Clover sprite sheet PNG")
+    parser = argparse.ArgumentParser(description="Antigravity Pet — Google Antigravity desktop pet")
+    parser.add_argument("--sprite", type=Path, help="Path to 8x11 RGBA Antigravity Pet sprite sheet PNG")
     parser.add_argument("--port", type=int, help="Loopback HTTP port for hook events (default: 47821)")
     parser.add_argument("--size", type=int, help="Target sprite width in pixels (height scales proportionally)")
     return parser.parse_args(argv)
@@ -23,7 +23,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    config = CloverConfig.load()
+    config = PetConfig.load()
     pet_library = PetLibrary()
 
     if args.port is not None:
@@ -51,7 +51,7 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     close_enter, close_exit, far_enter, far_exit = config.resolved_look_radii()
-    state_machine = CloverStateMachine(
+    state_machine = PetStateMachine(
         close_enter_px=close_enter,
         close_exit_px=close_exit,
         far_enter_px=far_enter,
@@ -60,13 +60,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     state_machine.set_animation_specs(sprites.specs)
 
-    window = CloverOverlayWindow(
+    window = PetOverlayWindow(
         sprites=sprites,
         state_machine=state_machine,
         config=config,
         pet_library=pet_library,
     )
-    server = CloverHTTPServer(
+    server = PetHTTPServer(
         state_machine=state_machine,
         port=config.port,
         on_command=window.post_remote_command,

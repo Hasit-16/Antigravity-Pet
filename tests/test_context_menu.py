@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from clover_pet.context_menu import (  # noqa: E402
+from antigravity_pet.context_menu import (  # noqa: E402
     MenuEntry,
     compute_panel_geometry,
     hit_test_entry,

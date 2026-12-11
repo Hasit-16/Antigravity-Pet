@@ -1,4 +1,4 @@
-"""Unit and integration tests for Clover V2 features: PetLibrary, chimes, API, and custom sheets."""
+"""Unit and integration tests for Antigravity Pet V2 features: PetLibrary, chimes, API, and custom sheets."""
 
 from __future__ import annotations
 
@@ -16,12 +16,12 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from clover_pet.chimes import get_chime_wav  # noqa: E402
-from clover_pet.config import CloverConfig  # noqa: E402
-from clover_pet.pets import PetLibrary  # noqa: E402
-from clover_pet.server import CloverHTTPServer  # noqa: E402
-from clover_pet.sprites import SpriteSheet  # noqa: E402
-from clover_pet.state_machine import CloverStateMachine  # noqa: E402
+from antigravity_pet.chimes import get_chime_wav  # noqa: E402
+from antigravity_pet.config import PetConfig  # noqa: E402
+from antigravity_pet.pets import PetLibrary  # noqa: E402
+from antigravity_pet.server import PetHTTPServer  # noqa: E402
+from antigravity_pet.sprites import SpriteSheet  # noqa: E402
+from antigravity_pet.state_machine import PetStateMachine  # noqa: E402
 
 
 def _make_png_data_url(width: int, height: int) -> str:
@@ -45,8 +45,8 @@ class V2FeaturesTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             lib = PetLibrary(base_dir=Path(tmp))
             pets = lib.list_pets()
-            self.assertEqual(pets[0].pet_id, "clover")
-            self.assertFalse(lib.delete_pet("clover"))
+            self.assertEqual(pets[0].pet_id, "madanyu")
+            self.assertFalse(lib.delete_pet("madanyu"))
 
             png_url = _make_png_data_url(256, 192)  # 4 cols x 3 rows of 64x64
             custom = lib.save_pet(
@@ -78,7 +78,7 @@ class V2FeaturesTests(unittest.TestCase):
             self.assertEqual(len(lib.list_pets()), 1)
 
     def test_state_machine_status_label_and_chime_edge(self) -> None:
-        sm = CloverStateMachine()
+        sm = PetStateMachine()
         self.assertEqual(sm.status_label(now=1.0), "Idle")
         self.assertIsNone(sm.consume_chime_event())
 
@@ -99,14 +99,14 @@ class V2FeaturesTests(unittest.TestCase):
 
     def test_pet_manager_http_endpoints(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            prev = os.environ.get("CLOVER_CONFIG_DIR")
-            os.environ["CLOVER_CONFIG_DIR"] = tmp
+            prev = os.environ.get("ANTIGRAVITY_PET_DIR")
+            os.environ["ANTIGRAVITY_PET_DIR"] = tmp
             try:
-                cfg = CloverConfig()
+                cfg = PetConfig()
                 lib = PetLibrary(base_dir=Path(tmp))
-                sm = CloverStateMachine()
+                sm = PetStateMachine()
                 reloads: list[str] = []
-                server = CloverHTTPServer(
+                server = PetHTTPServer(
                     state_machine=sm,
                     port=0,
                     on_command=reloads.append,
@@ -152,9 +152,9 @@ class V2FeaturesTests(unittest.TestCase):
                     server.stop()
             finally:
                 if prev is None:
-                    os.environ.pop("CLOVER_CONFIG_DIR", None)
+                    os.environ.pop("ANTIGRAVITY_PET_DIR", None)
                 else:
-                    os.environ["CLOVER_CONFIG_DIR"] = prev
+                    os.environ["ANTIGRAVITY_PET_DIR"] = prev
 
 
 if __name__ == "__main__":

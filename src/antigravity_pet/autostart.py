@@ -1,4 +1,4 @@
-"""Windows startup (HKCU Run) registration helper for Clover Pet."""
+"""Windows startup (HKCU Run) registration helper for Antigravity Pet."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from pathlib import Path
 from .config import project_root
 
 RUN_SUBKEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
-VALUE_NAME = "CloverPet"
+VALUE_NAME = "AntigravityPet"
 
 
 def build_startup_command() -> str:
@@ -16,12 +16,12 @@ def build_startup_command() -> str:
     py = Path(sys.executable)
     if py.name.lower() == "python.exe" and (py.parent / "pythonw.exe").exists():
         py = py.parent / "pythonw.exe"
-    launcher = project_root() / "launch_clover.pyw"
+    launcher = project_root() / "launch_pet.pyw"
     return f'"{py}" "{launcher}"'
 
 
 def is_autostart_enabled(subkey: str = RUN_SUBKEY, value_name: str = VALUE_NAME) -> bool:
-    """Return True if CloverPet startup value exists in HKCU Run."""
+    """Return True if AntigravityPet startup value exists in HKCU Run."""
     if sys.platform != "win32":
         return False
     import winreg
@@ -37,7 +37,7 @@ def is_autostart_enabled(subkey: str = RUN_SUBKEY, value_name: str = VALUE_NAME)
 
 
 def set_autostart(enabled: bool, subkey: str = RUN_SUBKEY, value_name: str = VALUE_NAME) -> bool:
-    """Enable or disable Windows startup registration for CloverPet."""
+    """Enable or disable Windows startup registration for AntigravityPet."""
     if sys.platform != "win32":
         return False
     import winreg

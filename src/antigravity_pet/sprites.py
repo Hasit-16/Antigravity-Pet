@@ -1,4 +1,4 @@
-"""Sprite sheet slicing and premultiplied BGRA conversion for Clover."""
+"""Sprite sheet slicing and premultiplied BGRA conversion for Antigravity Pet."""
 
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ LOOK_DIRECTIONS = 16
 
 @dataclass(frozen=True)
 class AnimationSpec:
-    """Metadata describing one Clover animation or pose group."""
+    """Metadata describing one Antigravity Pet animation or pose group."""
 
     name: str
     label: str

@@ -3,9 +3,9 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "clover-pet"
+name = "antigravity-pet"
 version = "0.1.0"
-description = "Clover — transparent Windows desktop pet for Google Antigravity"
+description = "Antigravity Pet — transparent Windows desktop pet for Google Antigravity"
 requires-python = ">=3.11"
 dependencies = [
     "pillow>=10.0.0",
@@ -14,7 +14,7 @@ dependencies = [
 ]
 
 [project.scripts]
-clover-pet = "clover_pet.__main__:main"
+antigravity-pet = "antigravity_pet.__main__:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

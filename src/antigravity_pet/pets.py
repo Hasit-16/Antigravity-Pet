@@ -1,4 +1,4 @@
-"""Multi-pet library storage for Clover V2 Pet Manager."""
+"""Multi-pet library storage for Antigravity Pet V2 Pet Manager."""
 
 from __future__ import annotations
 
@@ -10,7 +10,9 @@ from pathlib import Path
 
 from .config import config_dir, default_sprite_path
 
-DEFAULT_CLOVER_ANIMATIONS: dict[str, dict] = {
+DEFAULT_PET_ID = "madanyu"
+
+DEFAULT_PET_ANIMATIONS: dict[str, dict] = {
     "idle": {"row": 0, "durations_ms": [280, 110, 110, 140, 140, 320], "loop": True},
     "run_right": {"row": 1, "durations_ms": [120, 120, 120, 120, 120, 120, 120, 220], "loop": True},
     "run_left": {"row": 2, "durations_ms": [120, 120, 120, 120, 120, 120, 120, 220], "loop": True},
@@ -21,6 +23,7 @@ DEFAULT_CLOVER_ANIMATIONS: dict[str, dict] = {
     "working": {"row": 7, "durations_ms": [120, 120, 120, 120, 120, 220], "loop": True},
     "review": {"row": 8, "durations_ms": [150, 150, 150, 150, 150, 280], "loop": True},
 }
+DEFAULT_PET_ANIMATIONS = DEFAULT_PET_ANIMATIONS
 
 
 def _slugify(name: str) -> str:
@@ -47,7 +50,7 @@ class PetProfile:
     cell_aspect: float = 208.0 / 192.0
     look_start_row: int = 9
     look_count: int = 16
-    animations: dict[str, dict] = field(default_factory=lambda: json.loads(json.dumps(DEFAULT_CLOVER_ANIMATIONS)))
+    animations: dict[str, dict] = field(default_factory=lambda: json.loads(json.dumps(DEFAULT_PET_ANIMATIONS)))
     builtin: bool = False
     source_svg_path: str | None = None
 
@@ -62,25 +65,25 @@ class PetProfile:
 
 
 class PetLibrary:
-    """Manages Clover and user-added custom pets under `%LOCALAPPDATA%/CloverPet/pets`."""
+    """Manages built-in Madanyu and user-added custom pets under `%LOCALAPPDATA%/AntigravityPet/pets`."""
 
     def __init__(self, base_dir: Path | None = None) -> None:
         self.pets_dir = (base_dir or config_dir()) / "pets"
         self.library_file = self.pets_dir / "library.json"
 
-    def _builtin_clover(self) -> PetProfile:
-        custom_override = self.pets_dir / "clover" / "sprite.png"
+    def _builtin_madanyu(self) -> PetProfile:
+        custom_override = self.pets_dir / DEFAULT_PET_ID / "sprite.png"
         sprite = str(custom_override if custom_override.exists() else default_sprite_path())
         return PetProfile(
-            pet_id="clover",
-            name="Clover",
+            pet_id=DEFAULT_PET_ID,
+            name="Madanyu",
             sprite_path=sprite,
             columns=8,
             rows=11,
             cell_aspect=208.0 / 192.0,
             look_start_row=9,
             look_count=16,
-            animations=json.loads(json.dumps(DEFAULT_CLOVER_ANIMATIONS)),
+            animations=json.loads(json.dumps(DEFAULT_PET_ANIMATIONS)),
             builtin=True,
         )
 
@@ -100,31 +103,31 @@ class PetLibrary:
         tmp.replace(self.library_file)
 
     def list_pets(self) -> list[PetProfile]:
-        """Return all pets with built-in Clover first."""
+        """Return all pets with built-in Madanyu first."""
         custom = self._load_custom_map()
         pets: list[PetProfile] = []
-        if "clover" in custom:
-            clover_data = dict(custom["clover"])
-            clover_data["builtin"] = True
-            if not Path(str(clover_data.get("sprite_path", ""))).exists():
-                clover_data["sprite_path"] = str(default_sprite_path())
-            pets.append(PetProfile.from_dict(clover_data))
+        if DEFAULT_PET_ID in custom:
+            default_data = dict(custom[DEFAULT_PET_ID])
+            default_data["builtin"] = True
+            if not Path(str(default_data.get("sprite_path", ""))).exists():
+                default_data["sprite_path"] = str(default_sprite_path())
+            pets.append(PetProfile.from_dict(default_data))
         else:
-            pets.append(self._builtin_clover())
+            pets.append(self._builtin_madanyu())
 
         for pid, raw in custom.items():
-            if pid == "clover":
+            if pid in (DEFAULT_PET_ID, "pet"):
                 continue
             if isinstance(raw, dict):
                 pets.append(PetProfile.from_dict(raw))
         return pets
 
     def get_pet(self, pet_id: str) -> PetProfile:
-        """Return the requested pet profile, falling back to Clover if missing."""
+        """Return the requested pet profile, falling back to Madanyu if missing."""
         for pet in self.list_pets():
             if pet.pet_id == pet_id:
                 return pet
-        return self._builtin_clover()
+        return self._builtin_madanyu()
 
     def save_pet(
         self,
@@ -146,14 +149,14 @@ class PetLibrary:
         if not pet_id:
             base_slug = pid
             suffix = 2
-            while pid in custom or pid == "clover":
+            while pid in custom or pid in (DEFAULT_PET_ID, "pet"):
                 pid = f"{base_slug}-{suffix}"
                 suffix += 1
 
         pet_folder = self.pets_dir / pid
         pet_folder.mkdir(parents=True, exist_ok=True)
 
-        existing = self.get_pet(pid) if (pid in custom or pid == "clover") else None
+        existing = self.get_pet(pid) if (pid in custom or pid == DEFAULT_PET_ID) else None
         sprite_file = pet_folder / "sprite.png"
         if png_data_url:
             sprite_file.write_bytes(_decode_data_url(png_data_url))
@@ -169,7 +172,7 @@ class PetLibrary:
             svg_file.write_text(svg_text, encoding="utf-8")
             svg_path = str(svg_file)
 
-        merged_anims = json.loads(json.dumps(existing.animations if existing else DEFAULT_CLOVER_ANIMATIONS))
+        merged_anims = json.loads(json.dumps(existing.animations if existing else DEFAULT_PET_ANIMATIONS))
         if animations:
             for key, spec in animations.items():
                 if key in merged_anims and isinstance(spec, dict):
@@ -185,7 +188,7 @@ class PetLibrary:
             look_start_row=max(0, int(look_start_row)),
             look_count=max(0, int(look_count)),
             animations=merged_anims,
-            builtin=(pid == "clover"),
+            builtin=(pid == DEFAULT_PET_ID),
             source_svg_path=svg_path,
         )
         custom[pid] = profile.to_dict()
@@ -193,8 +196,8 @@ class PetLibrary:
         return profile
 
     def delete_pet(self, pet_id: str) -> bool:
-        """Delete a custom pet; built-in Clover cannot be deleted."""
-        if pet_id == "clover":
+        """Delete a custom pet; built-in Madanyu cannot be deleted."""
+        if pet_id == DEFAULT_PET_ID:
             return False
         custom = self._load_custom_map()
         if pet_id not in custom:

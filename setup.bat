@@ -45,7 +45,7 @@ if errorlevel 1 (
 echo.
 echo [3/3] Launching Antigravity Pet...
 for /f "delims=" %%I in ('%PY_CMD% -c "import sys; from pathlib import Path; p=Path(sys.executable); w=p.parent/'pythonw.exe'; print(w if w.exists() else p)"') do set "PYW_EXE=%%I"
-start "" "%PYW_EXE%" "%~dp0launch_clover.pyw"
+start "" "%PYW_EXE%" "%~dp0launch_pet.pyw"
 
 echo.
 echo Setup complete!

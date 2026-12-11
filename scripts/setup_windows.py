@@ -1,4 +1,4 @@
-"""Windows setup helper: generates Clover .ico, Start Menu shortcut, and Antigravity hooks."""
+"""Windows setup helper: generates Antigravity Pet .ico, Start Menu shortcut, and Antigravity hooks."""
 
 from __future__ import annotations
 
@@ -11,18 +11,18 @@ from pathlib import Path
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from install_hooks import build_clover_hook_entry, install_hooks, target_hooks_path, uninstall_hooks  # noqa: E402
+from install_hooks import build_pet_hook_entry, install_hooks, target_hooks_path, uninstall_hooks  # noqa: E402
 
 
 def project_root() -> Path:
     return Path(__file__).resolve().parents[1]
 
 
-def clover_data_dir() -> Path:
+def pet_data_dir() -> Path:
     local_app_data = os.environ.get("LOCALAPPDATA")
     if local_app_data:
-        return Path(local_app_data) / "CloverPet"
-    return Path.home() / ".clover_pet"
+        return Path(local_app_data) / "AntigravityPet"
+    return Path.home() / ".antigravity_pet"
 
 
 def start_menu_shortcut_path() -> Path:
@@ -31,9 +31,9 @@ def start_menu_shortcut_path() -> Path:
     return base / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Antigravity Pet.lnk"
 
 
-def generate_clover_ico(output_path: Path, sprite_path: Path | None = None) -> Path:
-    """Slice Clover's idle frame 0 and save a multi-resolution Windows .ico file."""
-    src = sprite_path or (project_root() / "assets" / "clover.png")
+def generate_pet_ico(output_path: Path, sprite_path: Path | None = None) -> Path:
+    """Slice the pet's idle frame 0 and save a multi-resolution Windows .ico file."""
+    src = sprite_path or (project_root() / "assets" / "madanyu.png")
     with Image.open(src) as img:
         rgba = img.convert("RGBA")
     w, h = rgba.size
@@ -64,7 +64,7 @@ def create_start_menu_shortcut(ico_path: Path, shortcut_path: Path | None = None
     lnk.parent.mkdir(parents=True, exist_ok=True)
     root = project_root()
     pyw = _resolve_pythonw()
-    launcher = root / "launch_clover.pyw"
+    launcher = root / "launch_pet.pyw"
 
     def _ps_escape(val: Path | str) -> str:
         return str(val).replace("'", "''")
@@ -90,10 +90,10 @@ def create_start_menu_shortcut(ico_path: Path, shortcut_path: Path | None = None
 
 def install_all(scope: str = "global") -> tuple[Path, Path, Path]:
     """Generate icon, create Start Menu shortcut, and register Antigravity hooks."""
-    ico = generate_clover_ico(clover_data_dir() / "clover.ico")
+    ico = generate_pet_ico(pet_data_dir() / "pet.ico")
     lnk = create_start_menu_shortcut(ico)
     hooks_path = target_hooks_path(scope)
-    install_hooks(hooks_path, build_clover_hook_entry())
+    install_hooks(hooks_path, build_pet_hook_entry())
     return ico, lnk, hooks_path
 
 

@@ -1,4 +1,4 @@
-"""Unit tests for Clover sprite sheet slicing and premultiplied BGRA conversion."""
+"""Unit tests for Antigravity Pet sprite sheet slicing and premultiplied BGRA conversion."""
 
 from __future__ import annotations
 
@@ -10,8 +10,8 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from clover_pet.config import default_sprite_path  # noqa: E402
-from clover_pet.sprites import (  # noqa: E402
+from antigravity_pet.config import default_sprite_path  # noqa: E402
+from antigravity_pet.sprites import (  # noqa: E402
     ANIMATION_SPECS,
     LOOK_DIRECTIONS,
     SpriteSheet,
@@ -29,7 +29,7 @@ class SpriteSheetTests(unittest.TestCase):
         self.assertEqual(bgra[4:8], bytes([0, 0, 128, 128]))
         self.assertEqual(bgra[8:12], bytes([30, 20, 10, 255]))
 
-    def test_slice_clover_sheet_all_animations_and_16_looks(self) -> None:
+    def test_slice_pet_sheet_all_animations_and_16_looks(self) -> None:
         sprite_path = default_sprite_path()
         self.assertTrue(sprite_path.exists(), f"Missing sprite sheet at {sprite_path}")
 

@@ -1,4 +1,4 @@
-"""Unit and integration tests for Clover's hook relay and loopback HTTP server."""
+"""Unit and integration tests for the pet's hook relay and loopback HTTP server."""
 
 from __future__ import annotations
 
@@ -12,9 +12,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from clover_pet.hook_relay import build_stdout_response  # noqa: E402
-from clover_pet.server import CloverHTTPServer  # noqa: E402
-from clover_pet.state_machine import CloverStateMachine  # noqa: E402
+from antigravity_pet.hook_relay import build_stdout_response  # noqa: E402
+from antigravity_pet.server import PetHTTPServer  # noqa: E402
+from antigravity_pet.state_machine import PetStateMachine  # noqa: E402
 
 
 class HookRelayTests(unittest.TestCase):
@@ -24,13 +24,13 @@ class HookRelayTests(unittest.TestCase):
         self.assertEqual(build_stdout_response("PreInvocation"), {})
         self.assertEqual(build_stdout_response("PostToolUse"), {})
 
-    def test_relay_fails_open_when_clover_is_not_running(self) -> None:
+    def test_relay_fails_open_when_pet_is_not_running(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             env = os.environ.copy()
-            env["CLOVER_CONFIG_DIR"] = tmp
-            env["CLOVER_PORT"] = "59997"
+            env["ANTIGRAVITY_PET_DIR"] = tmp
+            env["ANTIGRAVITY_PET_PORT"] = "59997"
             proc = subprocess.run(
-                [sys.executable, "-m", "clover_pet.hook_relay"],
+                [sys.executable, "-m", "antigravity_pet.hook_relay"],
                 input=json.dumps({"hookEventName": "PreToolUse", "conversationId": "c1"}),
                 text=True,
                 capture_output=True,
@@ -44,18 +44,18 @@ class HookRelayTests(unittest.TestCase):
 
     def test_relay_delivers_events_to_live_server(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            prev = os.environ.get("CLOVER_CONFIG_DIR")
-            os.environ["CLOVER_CONFIG_DIR"] = tmp
-            sm = CloverStateMachine()
-            server = CloverHTTPServer(state_machine=sm, port=0)
+            prev = os.environ.get("ANTIGRAVITY_PET_DIR")
+            os.environ["ANTIGRAVITY_PET_DIR"] = tmp
+            sm = PetStateMachine()
+            server = PetHTTPServer(state_machine=sm, port=0)
             actual_port = server.start()
             try:
                 env = os.environ.copy()
-                env["CLOVER_CONFIG_DIR"] = tmp
-                env.pop("CLOVER_PORT", None)
+                env["ANTIGRAVITY_PET_DIR"] = tmp
+                env.pop("ANTIGRAVITY_PET_PORT", None)
 
                 proc1 = subprocess.run(
-                    [sys.executable, "-m", "clover_pet.hook_relay"],
+                    [sys.executable, "-m", "antigravity_pet.hook_relay"],
                     input=json.dumps(
                         {
                             "hookEventName": "PreToolUse",
@@ -75,7 +75,7 @@ class HookRelayTests(unittest.TestCase):
                 self.assertEqual(sm.current_status()["aggregatedState"], "waiting")
 
                 proc2 = subprocess.run(
-                    [sys.executable, "-m", "clover_pet.hook_relay"],
+                    [sys.executable, "-m", "antigravity_pet.hook_relay"],
                     input=json.dumps(
                         {
                             "hookEventName": "Stop",
@@ -99,9 +99,9 @@ class HookRelayTests(unittest.TestCase):
             finally:
                 server.stop()
                 if prev is None:
-                    os.environ.pop("CLOVER_CONFIG_DIR", None)
+                    os.environ.pop("ANTIGRAVITY_PET_DIR", None)
                 else:
-                    os.environ["CLOVER_CONFIG_DIR"] = prev
+                    os.environ["ANTIGRAVITY_PET_DIR"] = prev
 
 
 if __name__ == "__main__":

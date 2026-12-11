@@ -1,4 +1,4 @@
-"""Unit tests for Clover state machine: 16-dir look, hysteresis, errors, and priority."""
+"""Unit tests for Antigravity Pet state machine: 16-dir look, hysteresis, errors, and priority."""
 
 from __future__ import annotations
 
@@ -8,11 +8,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from clover_pet.state_machine import (  # noqa: E402
+from antigravity_pet.state_machine import (  # noqa: E402
     REVIEW_HOLD_SECONDS,
     TASK_FAILED_HOLD_SECONDS,
     TOOL_FLINCH_SECONDS,
-    CloverStateMachine,
+    PetStateMachine,
     compute_look_sector,
 )
 
@@ -31,7 +31,7 @@ class StateMachineTests(unittest.TestCase):
         self.assertEqual(compute_look_sector(-10, -100), 0)  # wraps cleanly near 354 deg
 
     def test_idle_look_close_and_far_pointer_hysteresis(self) -> None:
-        sm = CloverStateMachine(
+        sm = PetStateMachine(
             close_enter_px=42.0,
             close_exit_px=54.0,
             far_enter_px=320.0,
@@ -69,7 +69,7 @@ class StateMachineTests(unittest.TestCase):
         self.assertEqual(sm.step(0, -280, now=5.15).animation_name, "look_0")
 
     def test_cursor_tracking_inactivity_timeout_and_reset_on_move(self) -> None:
-        sm = CloverStateMachine(
+        sm = PetStateMachine(
             close_enter_px=42.0,
             close_exit_px=54.0,
             far_enter_px=320.0,
@@ -94,7 +94,7 @@ class StateMachineTests(unittest.TestCase):
         self.assertEqual(sm.step(210, 20, now=40.5).animation_name, "look_4")
 
     def test_recoverable_tool_error_vs_actual_task_failure(self) -> None:
-        sm = CloverStateMachine()
+        sm = PetStateMachine()
         # Agent starts working and hits a failing tool call
         sm.handle_hook_event({"hookEventName": "PreInvocation", "conversationId": "c1"}, now=10.0)
         self.assertEqual(sm.step(200, 0, now=10.1).animation_name, "working")
@@ -133,7 +133,7 @@ class StateMachineTests(unittest.TestCase):
         self.assertEqual(sm.step(200, 0, now=30.0 + TASK_FAILED_HOLD_SECONDS + 0.1).animation_name, "look_4")
 
     def test_waiting_for_ask_question_and_multi_conversation_priority(self) -> None:
-        sm = CloverStateMachine()
+        sm = PetStateMachine()
         sm.handle_hook_event({"hookEventName": "PreInvocation", "conversationId": "c1"}, now=1.0)
         sm.handle_hook_event(
             {"hookEventName": "PreToolUse", "conversationId": "c2", "toolCall": {"name": "ask_question"}},
@@ -154,7 +154,7 @@ class StateMachineTests(unittest.TestCase):
         self.assertEqual(sm.step(200, 0, now=3.3).animation_name, "working")
 
     def test_drag_direction_and_manual_one_shot_return(self) -> None:
-        sm = CloverStateMachine()
+        sm = PetStateMachine()
         sm.set_dragging(True, dx=-5.0, now=1.0)
         self.assertEqual(sm.step(200, 0, now=1.1).animation_name, "run_left")
         sm.set_dragging(True, dx=6.0, now=1.2)

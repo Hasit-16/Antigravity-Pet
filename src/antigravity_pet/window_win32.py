@@ -13,11 +13,11 @@ from ctypes import wintypes
 from PIL import Image, ImageDraw, ImageFont
 
 from .chimes import play_chime
-from .config import CloverConfig
+from .config import PetConfig
 from .context_menu import DarkContextMenu, MenuEntry
 from .pets import PetLibrary
 from .sprites import SpriteSheet, rgba_to_premultiplied_bgra
-from .state_machine import CloverStateMachine
+from .state_machine import PetStateMachine
 
 # Win32 constants
 CS_DBLCLKS = 0x0008
@@ -512,7 +512,7 @@ def find_antigravity_window_rect(ignore_hwnd: int = 0) -> tuple[int, int, int, i
         if length <= 0:
             return True
         title = buf.value
-        if "Antigravity" in title and "Clover" not in title:
+        if "Antigravity" in title and "Antigravity Pet" not in title:
             rect = RECT()
             if user32.GetWindowRect(hwnd, ctypes.byref(rect)):
                 if (rect.right - rect.left) >= 300 and (rect.bottom - rect.top) >= 200:
@@ -526,7 +526,7 @@ def find_antigravity_window_rect(ignore_hwnd: int = 0) -> tuple[int, int, int, i
 
 
 def is_antigravity_foreground(own_hwnd: int = 0) -> bool:
-    """Return True if Antigravity or Clover itself is currently the active foreground window."""
+    """Return True if Antigravity or Antigravity Pet itself is currently the active foreground window."""
     fg = user32.GetForegroundWindow()
     if not fg:
         return False
@@ -547,7 +547,7 @@ def get_primary_work_area() -> tuple[int, int, int, int]:
 
 
 def clamp_to_virtual_screen(x: int, y: int, width: int, height: int) -> tuple[int, int]:
-    """Clamp window coordinates so Clover stays reachable on the virtual desktop."""
+    """Clamp window coordinates so Antigravity Pet stays reachable on the virtual desktop."""
     vx = user32.GetSystemMetrics(SM_XVIRTUALSCREEN)
     vy = user32.GetSystemMetrics(SM_YVIRTUALSCREEN)
     vw = user32.GetSystemMetrics(SM_CXVIRTUALSCREEN)
@@ -581,7 +581,7 @@ class StatusTooltipWindow:
             self._font = ImageFont.load_default()
 
     def create(self) -> None:
-        class_name = "CloverPetTooltipClass"
+        class_name = "AntigravityPetTooltipClass"
         self._wndproc_ref = WNDPROC(lambda h, m, w, l: user32.DefWindowProcW(h, m, w, l))
         wc = WNDCLASSEXW()
         wc.cbSize = ctypes.sizeof(WNDCLASSEXW)
@@ -703,14 +703,14 @@ class StatusTooltipWindow:
         ctypes.memmove(self._bits_ptr, bgra, len(bgra))
 
 
-class CloverOverlayWindow:
-    """Transparent Win32 layered window rendering Clover with drag, tray, tooltip, and V2 controls."""
+class PetOverlayWindow:
+    """Transparent Win32 layered window rendering Antigravity Pet with drag, tray, tooltip, and V2 controls."""
 
     def __init__(
         self,
         sprites: SpriteSheet,
-        state_machine: CloverStateMachine,
-        config: CloverConfig,
+        state_machine: PetStateMachine,
+        config: PetConfig,
         pet_library: PetLibrary | None = None,
     ) -> None:
         self._sprites = sprites
@@ -756,7 +756,7 @@ class CloverOverlayWindow:
         """Create layered window, backing DIB buffer, tooltip, tray icon, and timer."""
         enable_per_monitor_dpi()
         hinstance = kernel32.GetModuleHandleW(None)
-        class_name = "CloverPetOverlayClass"
+        class_name = "AntigravityPetOverlayClass"
         self._wndproc_ref = WNDPROC(self._wnd_proc)
 
         wc = WNDCLASSEXW()
@@ -777,7 +777,7 @@ class CloverOverlayWindow:
         self.hwnd = user32.CreateWindowExW(
             ex_style,
             class_name,
-            "Clover Pet",
+            "Antigravity Pet",
             WS_POPUP,
             self._x,
             self._y,
@@ -855,7 +855,7 @@ class CloverOverlayWindow:
             0,
         )
         if not self._hbmp or not self._bits_ptr.value:
-            raise RuntimeError("Failed to create 32-bit DIB section for Clover")
+            raise RuntimeError("Failed to create 32-bit DIB section for Antigravity Pet")
         self._old_bmp = gdi32.SelectObject(self._mem_dc, self._hbmp)
 
     def _recreate_gdi_buffer(self) -> None:

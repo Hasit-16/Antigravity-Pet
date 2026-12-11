@@ -14,10 +14,10 @@ from urllib.parse import unquote
 
 from .autostart import set_autostart
 from .chimes import play_chime
-from .config import CloverConfig, config_dir
+from .config import PetConfig, config_dir
 from .pet_manager_ui import PET_MANAGER_HTML
 from .pets import PetLibrary
-from .state_machine import CloverStateMachine
+from .state_machine import PetStateMachine
 
 
 def runtime_file_path() -> Path:
@@ -25,21 +25,21 @@ def runtime_file_path() -> Path:
     return config_dir() / "runtime.json"
 
 
-class CloverHTTPServer:
+class PetHTTPServer:
     """Background daemon HTTP server bound strictly to 127.0.0.1."""
 
     def __init__(
         self,
-        state_machine: CloverStateMachine,
+        state_machine: PetStateMachine,
         port: int = 47821,
         on_command: Callable[[str], None] | None = None,
-        config: CloverConfig | None = None,
+        config: PetConfig | None = None,
         pet_library: PetLibrary | None = None,
     ) -> None:
         self._state_machine = state_machine
         self._requested_port = port
         self._on_command = on_command
-        self._config = config or CloverConfig.load()
+        self._config = config or PetConfig.load()
         self._pets = pet_library or PetLibrary()
         self._server: ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
@@ -204,7 +204,7 @@ class CloverHTTPServer:
                     pet_id = unquote(path[len("/api/pets/") :])
                     deleted = pets.delete_pet(pet_id)
                     if deleted and config.active_pet_id == pet_id:
-                        config.active_pet_id = "clover"
+                        config.active_pet_id = "madanyu"
                         config.save()
                         _notify_reload()
                     self._send_json(HTTPStatus.OK, {"ok": deleted})
@@ -256,7 +256,7 @@ class CloverHTTPServer:
             pass
 
 
-def _apply_settings_patch(config: CloverConfig, patch: dict) -> None:
+def _apply_settings_patch(config: PetConfig, patch: dict) -> None:
     """Validate and apply live V2 configuration updates from Pet Manager."""
     if "frame_width" in patch and patch["frame_width"] is not None:
         w = max(64, min(288, int(patch["frame_width"])))

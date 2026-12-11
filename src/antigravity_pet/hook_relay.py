@@ -1,8 +1,8 @@
-"""Stdlib-only Antigravity lifecycle hook relay for Clover Pet.
+"""Stdlib-only Antigravity lifecycle hook relay for Antigravity Pet.
 
 Reads Antigravity's hook JSON payload from stdin, forwards a minimal event to
-Clover's local HTTP listener over a direct loopback socket with a short timeout
-(failing open if Clover is not running), and emits the valid no-op hook JSON.
+the pet's local HTTP listener over a direct loopback socket with a short timeout
+(failing open if Antigravity Pet is not running), and emits the valid no-op hook JSON.
 """
 
 from __future__ import annotations
@@ -18,18 +18,18 @@ TIMEOUT_SECONDS = 0.12
 
 
 def _resolve_port() -> int:
-    env_port = os.environ.get("CLOVER_PORT")
+    env_port = os.environ.get("ANTIGRAVITY_PET_PORT")
     if env_port:
         try:
             return int(env_port)
         except ValueError:
             pass
-    config_dir = os.environ.get("CLOVER_CONFIG_DIR")
+    config_dir = os.environ.get("ANTIGRAVITY_PET_DIR")
     if config_dir:
         runtime_path = Path(config_dir) / "runtime.json"
     else:
         local_app_data = os.environ.get("LOCALAPPDATA")
-        base = Path(local_app_data) / "CloverPet" if local_app_data else Path.home() / ".clover_pet"
+        base = Path(local_app_data) / "AntigravityPet" if local_app_data else Path.home() / ".antigravity_pet"
         runtime_path = base / "runtime.json"
     try:
         data = json.loads(runtime_path.read_text(encoding="utf-8"))
@@ -48,7 +48,7 @@ def build_stdout_response(event_name: str) -> dict[str, str]:
 
 
 def forward_event(payload: dict, port: int | None = None, timeout: float = TIMEOUT_SECONDS) -> bool:
-    """Send normalized hook metadata to Clover's loopback listener; fail open on error."""
+    """Send normalized hook metadata to the pet's loopback listener; fail open on error."""
     target_port = _resolve_port() if port is None else port
     tool_call = payload.get("toolCall") if isinstance(payload.get("toolCall"), dict) else {}
     compact = {

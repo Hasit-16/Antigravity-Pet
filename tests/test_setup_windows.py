@@ -9,13 +9,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
-from setup_windows import generate_clover_ico, start_menu_shortcut_path  # noqa: E402
+from setup_windows import generate_pet_ico, start_menu_shortcut_path  # noqa: E402
 
 
 class SetupWindowsTests(unittest.TestCase):
-    def test_generate_clover_ico_creates_valid_ico(self) -> None:
+    def test_generate_pet_ico_creates_valid_ico(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            ico_path = generate_clover_ico(Path(tmp) / "clover.ico")
+            ico_path = generate_pet_ico(Path(tmp) / "pet.ico")
             self.assertTrue(ico_path.exists())
             data = ico_path.read_bytes()
             # Standard ICO header: reserved=0 (00 00), type=1 (01 00)

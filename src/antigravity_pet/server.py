@@ -18,6 +18,7 @@ from .config import PetConfig, config_dir
 from .pet_manager_ui import PET_MANAGER_HTML
 from .pets import PetLibrary
 from .state_machine import PetStateMachine
+from .updater import check_for_updates, launch_restarted_pet, pull_updates
 
 
 def runtime_file_path() -> Path:
@@ -44,6 +45,14 @@ class PetHTTPServer:
         self._server: ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
         self.actual_port: int = port
+        self._update_status: dict = {
+            "checked": False,
+            "available": False,
+            "behind": 0,
+            "local": "",
+            "remote": "",
+            "error": "",
+        }
 
     def start(self) -> int:
         """Bind loopback port, write runtime metadata, and start serving in a daemon thread."""
@@ -51,6 +60,15 @@ class PetHTTPServer:
         on_command = self._on_command
         config = self._config
         pets = self._pets
+        update_status = self._update_status
+
+        def _refresh_update_status() -> dict:
+            res = check_for_updates(timeout_s=4.0)
+            update_status.clear()
+            update_status.update(res)
+            if res.get("available") and on_command is not None:
+                on_command("update_available")
+            return dict(update_status)
 
         def _notify_reload() -> None:
             if on_command is not None:
@@ -111,6 +129,7 @@ class PetHTTPServer:
                             "pets": [p.to_dict() for p in pets.list_pets()],
                             "status": state_machine.current_status(),
                             "statusLabel": state_machine.status_label(),
+                            "update": dict(update_status),
                         },
                     )
                     return
@@ -160,6 +179,25 @@ class PetHTTPServer:
                     kind = str(payload.get("kind") or "review")
                     played = play_chime(kind)
                     self._send_json(HTTPStatus.OK, {"ok": played, "kind": kind})
+                    return
+
+                if path == "/api/update/check":
+                    self._send_json(HTTPStatus.OK, _refresh_update_status())
+                    return
+
+                if path == "/api/update/apply":
+                    res = pull_updates(timeout_s=8.0)
+                    if res.get("ok"):
+                        update_status["available"] = False
+                        update_status["behind"] = 0
+
+                        def _deferred_restart() -> None:
+                            launch_restarted_pet(delay_s=0.6)
+                            if on_command is not None:
+                                on_command("quit")
+
+                        threading.Timer(0.15, _deferred_restart).start()
+                    self._send_json(HTTPStatus.OK, res)
                     return
 
                 if path == "/api/settings":
@@ -224,6 +262,7 @@ class PetHTTPServer:
         self._write_runtime_file()
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
         self._thread.start()
+        threading.Thread(target=_refresh_update_status, daemon=True).start()
         return self.actual_port
 
     def stop(self) -> None:

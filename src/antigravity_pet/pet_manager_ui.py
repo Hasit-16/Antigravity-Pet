@@ -141,6 +141,7 @@ PET_MANAGER_HTML = r"""<!doctype html>
     </div>
     <div class="header-actions">
       <span class="pill"><span id="statusDot" class="dot"></span><span id="liveStatus">Idle</span></span>
+      <button id="updateBtn" class="primary" style="display:none" onclick="applyUpdate()">Update &amp; Restart</button>
       <button onclick="sendCommand('snap')" title="Move pet back near the bottom-right corner of Antigravity">Snap near Corner</button>
       <button id="hideBtn" onclick="toggleHidden()">Hide Pet</button>
     </div>
@@ -392,6 +393,15 @@ function renderState(forceFull = true) {
   const activePet = state.pets.find(p => p.pet_id === cfg.active_pet_id) || state.pets[0];
   document.getElementById("liveStatus").textContent = state.statusLabel || "Idle";
   document.getElementById("hideBtn").textContent = cfg.hidden ? "Show Pet" : "Hide Pet";
+  const updBtn = document.getElementById("updateBtn");
+  if (updBtn) {
+    const u = state.update || {};
+    updBtn.style.display = u.available ? "inline-flex" : "none";
+    if (u.available) {
+      const behind = u.behind || 1;
+      updBtn.title = `${behind} new commit(s) on GitHub (${u.local || "?"} -> ${u.remote || "?"})`;
+    }
+  }
 
   document.getElementById("sSize").value = cfg.frame_width;
   document.getElementById("vSize").value = cfg.frame_width;
@@ -633,6 +643,23 @@ async function testChime(kind) {
   const r = await api("/api/chime", "POST", { kind });
   showToast(r.ok ? "Played notification chime" : "Audio device unavailable");
 }
+async function applyUpdate() {
+  const btn = document.getElementById("updateBtn");
+  if (btn) { btn.disabled = true; btn.textContent = "Updating..."; }
+  try {
+    const res = await api("/api/update/apply", "POST", {});
+    if (res && res.ok) {
+      showToast("Updated! Restarting pet...");
+      if (btn) btn.textContent = "Restarting...";
+    } else {
+      showToast((res && res.message) || "Update failed");
+      if (btn) { btn.disabled = false; btn.textContent = "Update & Restart"; }
+    }
+  } catch {
+    showToast("Update check failed");
+    if (btn) { btn.disabled = false; btn.textContent = "Update & Restart"; }
+  }
+}
 async function sendCommand(action) { await api("/command", "POST", { action }); }
 async function toggleHidden() {
   await sendCommand(state.config.hidden ? "show" : "hide");
@@ -663,7 +690,7 @@ setInterval(async () => {
     const wasOffline = isOffline;
     const next = await api("/api/state");
     document.getElementById("liveStatus").textContent = next.statusLabel || "Idle";
-    const nextCfgJson = JSON.stringify(next.config);
+    const nextCfgJson = JSON.stringify({ config: next.config, update: next.update });
     if (wasOffline || nextCfgJson !== lastRenderedConfigJson) {
       const petChanged = wasOffline || !state || next.config.active_pet_id !== state.config.active_pet_id;
       state = next;

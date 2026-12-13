@@ -60,7 +60,7 @@ class SpriteSheetTests(unittest.TestCase):
 
     def test_exact_frame_durations_and_last_frame_loop_delay(self) -> None:
         expected = {
-            "idle": (280, 110, 110, 140, 140, 320),
+            "idle": (840, 330, 330, 420, 420, 960),
             "run_right": (120, 120, 120, 120, 120, 120, 120, 220),
             "run_left": (120, 120, 120, 120, 120, 120, 120, 220),
             "wave": (140, 140, 140, 280),
@@ -73,20 +73,20 @@ class SpriteSheetTests(unittest.TestCase):
         for name, durations in expected.items():
             self.assertEqual(ANIMATION_SPECS[name].frame_durations_ms, durations)
 
-        # Idle: 280 + 110 + 110 + 140 + 140 + 320 = 1100 ms
+        # Idle: 840 + 330 + 330 + 420 + 420 + 960 = 3300 ms
         idle = ANIMATION_SPECS["idle"]
         self.assertEqual(resolve_frame_index(idle, 0.000), 0)
-        self.assertEqual(resolve_frame_index(idle, 0.279), 0)
-        self.assertEqual(resolve_frame_index(idle, 0.280), 1)
-        self.assertEqual(resolve_frame_index(idle, 0.390), 2)
-        self.assertEqual(resolve_frame_index(idle, 0.500), 3)
-        self.assertEqual(resolve_frame_index(idle, 0.640), 4)
-        self.assertEqual(resolve_frame_index(idle, 0.780), 5)
-        # Last frame held for full 320 ms (780..1099 ms) before wrapping at 1100 ms
-        self.assertEqual(resolve_frame_index(idle, 1.095), 5)
-        self.assertEqual(resolve_frame_index(idle, 1.100), 0)
-        self.assertEqual(resolve_frame_index(idle, 2.195), 5)
-        self.assertEqual(resolve_frame_index(idle, 2.200), 0)
+        self.assertEqual(resolve_frame_index(idle, 0.839), 0)
+        self.assertEqual(resolve_frame_index(idle, 0.840), 1)
+        self.assertEqual(resolve_frame_index(idle, 1.170), 2)
+        self.assertEqual(resolve_frame_index(idle, 1.500), 3)
+        self.assertEqual(resolve_frame_index(idle, 1.920), 4)
+        self.assertEqual(resolve_frame_index(idle, 2.340), 5)
+        # Last frame held for full 960 ms (2340..3299 ms) before wrapping at 3300 ms
+        self.assertEqual(resolve_frame_index(idle, 3.295), 5)
+        self.assertEqual(resolve_frame_index(idle, 3.300), 0)
+        self.assertEqual(resolve_frame_index(idle, 6.595), 5)
+        self.assertEqual(resolve_frame_index(idle, 6.600), 0)
 
 
 if __name__ == "__main__":

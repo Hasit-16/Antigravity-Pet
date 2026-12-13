@@ -46,7 +46,7 @@ class AnimationSpec:
 
 
 ANIMATION_SPECS: dict[str, AnimationSpec] = {
-    "idle": AnimationSpec("idle", "Idle & Blink", row=0, frame_durations_ms=(280, 110, 110, 140, 140, 320), loop=True),
+    "idle": AnimationSpec("idle", "Idle & Blink", row=0, frame_durations_ms=(840, 330, 330, 420, 420, 960), loop=True),
     "run_right": AnimationSpec("run_right", "Run Right", row=1, frame_durations_ms=(120, 120, 120, 120, 120, 120, 120, 220), loop=True),
     "run_left": AnimationSpec("run_left", "Run Left", row=2, frame_durations_ms=(120, 120, 120, 120, 120, 120, 120, 220), loop=True),
     "wave": AnimationSpec("wave", "Wave", row=3, frame_durations_ms=(140, 140, 140, 280), loop=False),

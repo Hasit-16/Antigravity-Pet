@@ -2,13 +2,22 @@
 
 from __future__ import annotations
 
+import json
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "scripts"))
 
+from antigravity_pet.hooks import (  # noqa: E402
+    HOOK_KEY,
+    build_hook_command,
+    heal_installed_hooks,
+)
 from setup_windows import generate_pet_ico, start_menu_shortcut_path  # noqa: E402
 
 
@@ -25,6 +34,51 @@ class SetupWindowsTests(unittest.TestCase):
     def test_start_menu_shortcut_name_matches_windows_search_query(self) -> None:
         lnk = start_menu_shortcut_path()
         self.assertEqual(lnk.name, "Antigravity Pet.lnk")
+
+    def test_hook_command_fails_open_when_paths_missing(self) -> None:
+        cmd = build_hook_command(
+            python_exe=Path(r"C:\nonexistent_miniforge3\pythonw.exe"),
+            relay_script=Path(r"C:\nonexistent_repo\hook_relay.py"),
+        )
+        res = subprocess.run(
+            cmd,
+            shell=True,
+            input='{"hook_event_name":"PreToolUse"}',
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        self.assertEqual(res.returncode, 0)
+        self.assertEqual(json.loads(res.stdout.strip()), {})
+
+    def test_heal_installed_hooks_repairs_stale_python_path(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            hooks_file = Path(tmp) / "hooks.json"
+            hooks_file.write_text(
+                json.dumps(
+                    {
+                        HOOK_KEY: {
+                            "enabled": True,
+                            "SessionStart": [
+                                {
+                                    "type": "command",
+                                    "command": '"C:\\Users\\friend\\miniforge3\\pythonw.exe" "C:\\old\\hook_relay.py"',
+                                    "timeout": 10,
+                                }
+                            ],
+                        },
+                        "other-plugin": {"enabled": True},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            repaired = heal_installed_hooks([hooks_file])
+            self.assertEqual(repaired, [hooks_file])
+            updated = json.loads(hooks_file.read_text(encoding="utf-8"))
+            self.assertIn("other-plugin", updated)
+            cmd = updated[HOOK_KEY]["SessionStart"][0]["command"]
+            self.assertIn("hook_relay.py", cmd)
+            self.assertNotIn("miniforge3", cmd)
 
 
 if __name__ == "__main__":

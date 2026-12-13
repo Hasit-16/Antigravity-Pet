@@ -94,6 +94,7 @@ CMD_TOGGLE_TOPMOST = 1004
 CMD_QUIT = 1005
 CMD_TOGGLE_ANTIGRAVITY_ONLY = 1007
 CMD_TOGGLE_CHIMES = 1008
+CMD_UPDATE_RESTART = 1009
 CMD_PREVIEW_BASE = 2000
 CMD_SIZE_BASE = 3000
 
@@ -746,6 +747,7 @@ class PetOverlayWindow:
         self._auto_hidden_for_focus = False
         self._dbl_alt_toggle = False
         self._pending_wheel_width: int | None = None
+        self._update_available = False
         self._loaded_sprite_key: tuple[str, int, str] = (
             config.active_pet_id,
             sprites.frame_width,
@@ -1090,7 +1092,7 @@ class PetOverlayWindow:
         header_title = f"{profile.name} \u00b7 {self._state.status_label()}"
         hide_label = "Show Pet" if self._config.hidden else "Hide Pet"
 
-        entries = (
+        entries = [
             MenuEntry(cmd_id=CMD_OPEN_MANAGER, label="Pet Manager..."),
             MenuEntry(is_divider=True),
             MenuEntry(label="Test animations", submenu=tuple(test_entries)),
@@ -1114,9 +1116,11 @@ class PetOverlayWindow:
             ),
             MenuEntry(is_divider=True),
             MenuEntry(cmd_id=CMD_TOGGLE_HIDE, label=hide_label),
-            MenuEntry(cmd_id=CMD_QUIT, label="Quit", danger=True),
-        )
-        self._context_menu.open_at(pt.x, pt.y, entries, header_title=header_title)
+        ]
+        if self._update_available:
+            entries.append(MenuEntry(cmd_id=CMD_UPDATE_RESTART, label="Update & Restart"))
+        entries.append(MenuEntry(cmd_id=CMD_QUIT, label="Quit", danger=True))
+        self._context_menu.open_at(pt.x, pt.y, tuple(entries), header_title=header_title)
 
     def _handle_menu_command(self, cmd_id: int) -> None:
         if CMD_PREVIEW_BASE <= cmd_id < CMD_PREVIEW_BASE + len(PREVIEW_MENU_ITEMS):
@@ -1157,6 +1161,17 @@ class PetOverlayWindow:
         elif cmd_id == CMD_TOGGLE_CHIMES:
             self._config.sound_enabled = not self._config.sound_enabled
             self._config.save()
+        elif cmd_id == CMD_UPDATE_RESTART:
+            import threading
+            from .updater import launch_restarted_pet, pull_updates
+
+            def _do_update() -> None:
+                res = pull_updates(timeout_s=8.0)
+                if res.get("ok"):
+                    launch_restarted_pet(delay_s=0.6)
+                    self.post_remote_command("quit")
+
+            threading.Thread(target=_do_update, daemon=True).start()
         elif cmd_id == CMD_QUIT:
             if self.hwnd:
                 user32.DestroyWindow(self.hwnd)
@@ -1305,6 +1320,8 @@ class PetOverlayWindow:
                 self._reload_from_config()
             elif action == "open_manager":
                 open_pet_manager(self._config.port)
+            elif action == "update_available":
+                self._update_available = True
             elif action == "quit":
                 user32.DestroyWindow(hwnd)
             return 0

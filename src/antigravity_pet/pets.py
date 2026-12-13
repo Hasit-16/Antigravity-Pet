@@ -13,7 +13,7 @@ from .config import config_dir, default_sprite_path
 DEFAULT_PET_ID = "madanyu"
 
 DEFAULT_PET_ANIMATIONS: dict[str, dict] = {
-    "idle": {"row": 0, "durations_ms": [280, 110, 110, 140, 140, 320], "loop": True},
+    "idle": {"row": 0, "durations_ms": [840, 330, 330, 420, 420, 960], "loop": True},
     "run_right": {"row": 1, "durations_ms": [120, 120, 120, 120, 120, 120, 120, 220], "loop": True},
     "run_left": {"row": 2, "durations_ms": [120, 120, 120, 120, 120, 120, 120, 220], "loop": True},
     "wave": {"row": 3, "durations_ms": [140, 140, 140, 280], "loop": False},

@@ -6,6 +6,7 @@ import argparse
 from pathlib import Path
 
 from .config import PetConfig
+from .hooks import heal_installed_hooks
 from .pets import PetLibrary
 from .server import PetHTTPServer
 from .sprites import SpriteSheet
@@ -23,6 +24,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    heal_installed_hooks()
     config = PetConfig.load()
     pet_library = PetLibrary()
 

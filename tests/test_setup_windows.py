@@ -36,20 +36,37 @@ class SetupWindowsTests(unittest.TestCase):
         self.assertEqual(lnk.name, "Antigravity Pet.lnk")
 
     def test_hook_command_fails_open_when_paths_missing(self) -> None:
-        cmd = build_hook_command(
+        pre_cmd = build_hook_command(
             python_exe=Path(r"C:\nonexistent_miniforge3\pythonw.exe"),
             relay_script=Path(r"C:\nonexistent_repo\hook_relay.py"),
+            event_name="PreToolUse",
         )
-        res = subprocess.run(
-            cmd,
+        res_pre = subprocess.run(
+            pre_cmd,
             shell=True,
             input='{"hook_event_name":"PreToolUse"}',
             text=True,
             capture_output=True,
             check=False,
         )
-        self.assertEqual(res.returncode, 0)
-        self.assertEqual(json.loads(res.stdout.strip()), {})
+        self.assertEqual(res_pre.returncode, 0)
+        self.assertEqual(json.loads(res_pre.stdout.strip()), {"decision": "allow"})
+
+        post_cmd = build_hook_command(
+            python_exe=Path(r"C:\nonexistent_miniforge3\pythonw.exe"),
+            relay_script=Path(r"C:\nonexistent_repo\hook_relay.py"),
+            event_name="PostToolUse",
+        )
+        res_post = subprocess.run(
+            post_cmd,
+            shell=True,
+            input='{"hook_event_name":"PostToolUse"}',
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        self.assertEqual(res_post.returncode, 0)
+        self.assertEqual(json.loads(res_post.stdout.strip()), {})
 
     def test_heal_installed_hooks_repairs_stale_python_path(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

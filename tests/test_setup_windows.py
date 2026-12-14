@@ -15,8 +15,12 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from antigravity_pet.hooks import (  # noqa: E402
     HOOK_KEY,
-    build_hook_command,
+    HOOK_SHIM_FILENAME,
+    build_pet_hook_entry,
     heal_installed_hooks,
+    hook_shim_path,
+    install_hooks,
+    uninstall_hooks,
 )
 from setup_windows import generate_pet_ico, start_menu_shortcut_path  # noqa: E402
 
@@ -36,37 +40,42 @@ class SetupWindowsTests(unittest.TestCase):
         self.assertEqual(lnk.name, "Antigravity Pet.lnk")
 
     def test_hook_command_fails_open_when_paths_missing(self) -> None:
-        pre_cmd = build_hook_command(
-            python_exe=Path(r"C:\nonexistent_miniforge3\pythonw.exe"),
-            relay_script=Path(r"C:\nonexistent_repo\hook_relay.py"),
-            event_name="PreToolUse",
-        )
-        res_pre = subprocess.run(
-            pre_cmd,
-            shell=True,
-            input='{"hook_event_name":"PreToolUse"}',
-            text=True,
-            capture_output=True,
-            check=False,
-        )
-        self.assertEqual(res_pre.returncode, 0)
-        self.assertEqual(json.loads(res_pre.stdout.strip()), {"decision": "allow"})
+        with tempfile.TemporaryDirectory() as tmp:
+            hooks_file = Path(tmp) / "hooks.json"
+            entry = build_pet_hook_entry(hooks_path=hooks_file)
+            install_hooks(
+                hooks_file,
+                entry,
+                python_exe=Path(r"C:\nonexistent_miniforge3\pythonw.exe"),
+                relay_script=Path(r"C:\nonexistent_repo\hook_relay.py"),
+            )
+            self.assertTrue(hook_shim_path(hooks_file).exists())
 
-        post_cmd = build_hook_command(
-            python_exe=Path(r"C:\nonexistent_miniforge3\pythonw.exe"),
-            relay_script=Path(r"C:\nonexistent_repo\hook_relay.py"),
-            event_name="PostToolUse",
-        )
-        res_post = subprocess.run(
-            post_cmd,
-            shell=True,
-            input='{"hook_event_name":"PostToolUse"}',
-            text=True,
-            capture_output=True,
-            check=False,
-        )
-        self.assertEqual(res_post.returncode, 0)
-        self.assertEqual(json.loads(res_post.stdout.strip()), {})
+            pre_cmd = entry["PreToolUse"][0]["hooks"][0]["command"]
+            self.assertIn(HOOK_SHIM_FILENAME, pre_cmd)
+            res_pre = subprocess.run(
+                ["cmd", "/c", pre_cmd],
+                input='{"hookEventName":"PreToolUse"}',
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            self.assertEqual(res_pre.returncode, 0)
+            self.assertEqual(json.loads(res_pre.stdout.strip()), {"decision": "allow"})
+
+            post_cmd = entry["PostToolUse"][0]["hooks"][0]["command"]
+            res_post = subprocess.run(
+                ["cmd", "/c", post_cmd],
+                input='{"hookEventName":"PostToolUse"}',
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            self.assertEqual(res_post.returncode, 0)
+            self.assertEqual(json.loads(res_post.stdout.strip()), {})
+
+            self.assertTrue(uninstall_hooks(hooks_file))
+            self.assertFalse(hook_shim_path(hooks_file).exists())
 
     def test_heal_installed_hooks_repairs_stale_python_path(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -79,7 +88,7 @@ class SetupWindowsTests(unittest.TestCase):
                             "SessionStart": [
                                 {
                                     "type": "command",
-                                    "command": '"C:\\Users\\friend\\miniforge3\\pythonw.exe" "C:\\old\\hook_relay.py"',
+                                    "command": 'cmd /c if exist "C:\\Users\\friend\\miniforge3\\pythonw.exe" (echo {}) else (echo {})',
                                     "timeout": 10,
                                 }
                             ],
@@ -93,9 +102,10 @@ class SetupWindowsTests(unittest.TestCase):
             self.assertEqual(repaired, [hooks_file])
             updated = json.loads(hooks_file.read_text(encoding="utf-8"))
             self.assertIn("other-plugin", updated)
-            cmd = updated[HOOK_KEY]["SessionStart"][0]["command"]
-            self.assertIn("hook_relay.py", cmd)
-            self.assertNotIn("miniforge3", cmd)
+            cmd = updated[HOOK_KEY]["PreToolUse"][0]["hooks"][0]["command"]
+            self.assertIn(HOOK_SHIM_FILENAME, cmd)
+            self.assertNotIn("cmd /c", cmd.lower())
+            self.assertTrue(hook_shim_path(hooks_file).exists())
 
 
 if __name__ == "__main__":

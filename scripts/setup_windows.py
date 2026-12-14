@@ -93,7 +93,7 @@ def install_all(scope: str = "global") -> tuple[Path, Path, Path]:
     ico = generate_pet_ico(pet_data_dir() / "pet.ico")
     lnk = create_start_menu_shortcut(ico)
     hooks_path = target_hooks_path(scope)
-    install_hooks(hooks_path, build_pet_hook_entry())
+    install_hooks(hooks_path, build_pet_hook_entry(hooks_path=hooks_path))
     return ico, lnk, hooks_path
 
 

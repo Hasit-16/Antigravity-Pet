@@ -37,7 +37,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{'Removed' if removed else 'Not present'}: {path}")
         return 0
 
-    entry = build_pet_hook_entry()
+    entry = build_pet_hook_entry(hooks_path=path)
     install_hooks(path, entry)
     print(f"Installed Antigravity Pet hooks in: {path}")
     return 0

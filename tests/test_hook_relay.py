@@ -42,6 +42,24 @@ class HookRelayTests(unittest.TestCase):
             self.assertEqual(proc.returncode, 0)
             self.assertEqual(json.loads(proc.stdout), {"decision": "allow"})
 
+    def test_relay_cli_event_fallback_when_stdin_omits_event_name(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            env = os.environ.copy()
+            env["ANTIGRAVITY_PET_DIR"] = tmp
+            env["ANTIGRAVITY_PET_PORT"] = "59997"
+            proc = subprocess.run(
+                [sys.executable, "-m", "antigravity_pet.hook_relay", "PreToolUse"],
+                input=json.dumps({"conversationId": "c1"}),
+                text=True,
+                capture_output=True,
+                env=env,
+                cwd=str(Path(__file__).resolve().parents[1] / "src"),
+                timeout=3,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0)
+            self.assertEqual(json.loads(proc.stdout), {"decision": "allow"})
+
     def test_relay_delivers_events_to_live_server(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             prev = os.environ.get("ANTIGRAVITY_PET_DIR")

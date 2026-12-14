@@ -47,12 +47,20 @@ def build_stdout_response(event_name: str) -> dict[str, str]:
     return {}
 
 
-def forward_event(payload: dict, port: int | None = None, timeout: float = TIMEOUT_SECONDS) -> bool:
+def forward_event(
+    payload: dict,
+    port: int | None = None,
+    timeout: float = TIMEOUT_SECONDS,
+    event_name: str = "",
+) -> bool:
     """Send normalized hook metadata to the pet's loopback listener; fail open on error."""
     target_port = _resolve_port() if port is None else port
     tool_call = payload.get("toolCall") if isinstance(payload.get("toolCall"), dict) else {}
+    resolved_event = str(
+        payload.get("hookEventName") or payload.get("hook_event_name") or event_name or ""
+    )
     compact = {
-        "hookEventName": payload.get("hookEventName", ""),
+        "hookEventName": resolved_event,
         "conversationId": payload.get("conversationId", "default"),
         "toolCall": {"name": tool_call.get("name", "")},
         "error": payload.get("error", ""),
@@ -86,8 +94,11 @@ def main() -> int:
     if not isinstance(payload, dict):
         payload = {}
 
-    event_name = str(payload.get("hookEventName") or "")
-    forward_event(payload)
+    cli_event = sys.argv[1] if len(sys.argv) > 1 else ""
+    event_name = str(
+        payload.get("hookEventName") or payload.get("hook_event_name") or cli_event or ""
+    )
+    forward_event(payload, event_name=event_name)
     sys.stdout.write(json.dumps(build_stdout_response(event_name)))
     sys.stdout.flush()
     return 0

@@ -303,6 +303,8 @@ def _apply_settings_patch(config: PetConfig, patch: dict) -> None:
         config.frame_height = round(w * 208 / 192)
     if "visibility_mode" in patch and patch["visibility_mode"] in ("always", "antigravity_only"):
         config.visibility_mode = patch["visibility_mode"]
+    if "ui_mode" in patch and patch["ui_mode"] in ("basic", "developer"):
+        config.ui_mode = patch["ui_mode"]
     if "always_on_top" in patch:
         config.always_on_top = bool(patch["always_on_top"])
     if "follow_ide" in patch:

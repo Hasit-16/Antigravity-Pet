@@ -127,6 +127,28 @@ PET_MANAGER_HTML = r"""<!doctype html>
     font-size: 12px; opacity: 0; pointer-events: none; transition: opacity .2s;
   }
   .toast.show { opacity: 1; }
+  .mode-switch {
+    display: inline-flex; padding: 3px; border-radius: 10px;
+    background: var(--panel-2); border: 1px solid var(--border); gap: 2px;
+  }
+  .mode-switch button {
+    border: none; background: transparent; color: var(--muted);
+    padding: 5px 11px; font-size: 12px; border-radius: 7px; font-weight: 500;
+  }
+  .mode-switch button:hover { color: var(--text); background: rgba(255,255,255,0.04); }
+  .mode-switch button.active {
+    background: var(--accent); color: #0c1220; font-weight: 600;
+  }
+  body:not(.dev-mode) .dev-only { display: none !important; }
+  details.timings-dropdown summary {
+    list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  details.timings-dropdown summary::-webkit-details-marker { display: none; }
+  details.timings-dropdown .chevron {
+    color: var(--muted); font-size: 13px; transition: transform .15s ease; display: inline-block;
+  }
+  details.timings-dropdown[open] .chevron { transform: rotate(90deg); color: var(--accent); }
+  details.timings-dropdown .dropdown-body { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
 </style>
 </head>
 <body>
@@ -141,6 +163,10 @@ PET_MANAGER_HTML = r"""<!doctype html>
     </div>
     <div class="header-actions">
       <span class="pill"><span id="statusDot" class="dot"></span><span id="liveStatus">Idle</span></span>
+      <div class="mode-switch" role="group" aria-label="Manager Mode">
+        <button id="modeBasicBtn" type="button" class="active" onclick="setUiMode('basic')">Basic</button>
+        <button id="modeDevBtn" type="button" onclick="setUiMode('developer')">Developer</button>
+      </div>
       <button id="updateBtn" class="primary" style="display:none" onclick="applyUpdate()">Update &amp; Restart</button>
       <button onclick="sendCommand('snap')" title="Move pet back near the bottom-right corner of Antigravity">Snap near Corner</button>
       <button id="hideBtn" onclick="toggleHidden()">Hide Pet</button>
@@ -176,15 +202,15 @@ PET_MANAGER_HTML = r"""<!doctype html>
           <input id="fileInput" type="file" accept=".png,.svg,image/png,image/svg+xml" style="display:none" />
         </div>
         <div class="form-grid">
-          <label class="field">Pet ID (leave blank for new)<input id="fPetId" type="text" placeholder="auto-generated" /></label>
+          <label class="field dev-only">Pet ID (leave blank for new)<input id="fPetId" type="text" placeholder="auto-generated" /></label>
           <label class="field">Display Name<input id="fName" type="text" placeholder="Madanyu" /></label>
-          <label class="field">Columns<input id="fCols" type="number" min="1" max="32" value="8" /></label>
-          <label class="field">Rows<input id="fRows" type="number" min="1" max="32" value="11" /></label>
-          <label class="field">Look Start Row (0-based)<input id="fLookRow" type="number" min="0" max="31" value="9" /></label>
-          <label class="field">Look Pose Count (0 or 16)<input id="fLookCount" type="number" min="0" max="32" value="16" /></label>
+          <label class="field dev-only">Columns<input id="fCols" type="number" min="1" max="32" value="8" /></label>
+          <label class="field dev-only">Rows<input id="fRows" type="number" min="1" max="32" value="11" /></label>
+          <label class="field dev-only">Look Start Row (0-based)<input id="fLookRow" type="number" min="0" max="31" value="9" /></label>
+          <label class="field dev-only">Look Pose Count (0 or 16)<input id="fLookCount" type="number" min="0" max="32" value="16" /></label>
         </div>
-        <div class="muted" style="margin-bottom:8px">Animation row & frame durations (ms, comma-separated):</div>
-        <table class="timings">
+        <div class="muted dev-only" style="margin-bottom:8px">Animation row & frame durations (ms, comma-separated):</div>
+        <table class="timings dev-only">
           <thead><tr><th>Animation</th><th style="width:72px">Row</th><th>Frame Durations (ms)</th></tr></thead>
           <tbody id="petAnimRows"></tbody>
         </table>
@@ -226,7 +252,7 @@ PET_MANAGER_HTML = r"""<!doctype html>
         </div>
         <input id="sTopmost" type="checkbox" onchange="commitSettings()" />
       </div>
-      <div class="row">
+      <div class="row dev-only">
         <div class="row-label">
           <span class="row-title">Double-Click Action</span>
           <span class="muted">Reaction when you double-click the pet</span>
@@ -237,7 +263,7 @@ PET_MANAGER_HTML = r"""<!doctype html>
           <option value="alternate">Alternate Wave / Jump</option>
         </select>
       </div>
-      <div class="row">
+      <div class="row dev-only">
         <div class="row-label">
           <span class="row-title">Hover Status Pill</span>
           <span class="muted">Show subtle Antigravity status tooltip on hover</span>
@@ -265,32 +291,34 @@ PET_MANAGER_HTML = r"""<!doctype html>
 
     <!-- Eye Tracking & Test Animations -->
     <section class="card">
-      <div class="card-head">
-        <h2>Eye Tracking</h2>
-        <button onclick="resetLookRadii()" style="font-size:12px;padding:4px 9px">Auto-Scale</button>
-      </div>
-      <div class="row">
-        <div class="row-label">
-          <span class="row-title">Center Deadzone</span>
-          <span class="muted">Stay idle when pointer is right on the pet</span>
+      <div class="dev-only">
+        <div class="card-head">
+          <h2>Eye Tracking</h2>
+          <button onclick="resetLookRadii()" style="font-size:12px;padding:4px 9px">Auto-Scale</button>
         </div>
-        <div style="display:flex;align-items:center;gap:8px">
-          <input id="rCenterDeadzone" type="range" min="16" max="140" oninput="onRadiusInput()" onchange="commitSettings()" />
-          <span class="val" id="vCenterDeadzone"></span>
+        <div class="row">
+          <div class="row-label">
+            <span class="row-title">Center Deadzone</span>
+            <span class="muted">Stay idle when pointer is right on the pet</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px">
+            <input id="rCenterDeadzone" type="range" min="16" max="140" oninput="onRadiusInput()" onchange="commitSettings()" />
+            <span class="val" id="vCenterDeadzone"></span>
+          </div>
         </div>
-      </div>
-      <div class="row">
-        <div class="row-label">
-          <span class="row-title">Follow Distance</span>
-          <span class="muted">How far away the pet notices your cursor</span>
-        </div>
-        <div style="display:flex;align-items:center;gap:8px">
-          <input id="rFollowDist" type="range" min="150" max="900" step="10" oninput="onRadiusInput()" onchange="commitSettings()" />
-          <span class="val" id="vFollowDist"></span>
+        <div class="row" style="margin-bottom:16px">
+          <div class="row-label">
+            <span class="row-title">Follow Distance</span>
+            <span class="muted">How far away the pet notices your cursor</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px">
+            <input id="rFollowDist" type="range" min="150" max="900" step="10" oninput="onRadiusInput()" onchange="commitSettings()" />
+            <span class="val" id="vFollowDist"></span>
+          </div>
         </div>
       </div>
 
-      <div class="card-head" style="margin-top:16px"><h2>Test Animations</h2></div>
+      <div class="card-head"><h2>Test Animations</h2></div>
       <div class="chips">
         <button class="chip" onclick="preview('idle')">Idle</button>
         <button class="chip" onclick="preview('working')">Working</button>
@@ -307,21 +335,26 @@ PET_MANAGER_HTML = r"""<!doctype html>
     </section>
 
     <!-- Live Frame Timings -->
-    <section class="card full">
-      <div class="card-head">
-        <div>
-          <h2>Active Pet Frame Timings (ms)</h2>
-          <div class="muted">Adjust how long each frame holds (in milliseconds). Final frame delay is honored before looping.</div>
+    <section class="card full dev-only">
+      <details class="timings-dropdown">
+        <summary>
+          <div>
+            <h2>Active Pet Frame Timings (ms)</h2>
+            <div class="muted">Click to expand and adjust how long each frame holds (in milliseconds). Final frame delay is honored before looping.</div>
+          </div>
+          <span class="chevron">&#9654;</span>
+        </summary>
+        <div class="dropdown-body">
+          <div style="display:flex;justify-content:flex-end;gap:8px;margin-bottom:10px">
+            <button onclick="resetTimings()">Reset Pet Defaults</button>
+            <button class="primary" onclick="applyTimingOverrides()">Apply Timings</button>
+          </div>
+          <table class="timings">
+            <thead><tr><th>Animation</th><th>Frame Durations (ms)</th></tr></thead>
+            <tbody id="liveTimingRows"></tbody>
+          </table>
         </div>
-        <div style="display:flex;gap:8px">
-          <button onclick="resetTimings()">Reset Pet Defaults</button>
-          <button class="primary" onclick="applyTimingOverrides()">Apply Timings</button>
-        </div>
-      </div>
-      <table class="timings">
-        <thead><tr><th>Animation</th><th>Frame Durations (ms)</th></tr></thead>
-        <tbody id="liveTimingRows"></tbody>
-      </table>
+      </details>
     </section>
   </div>
 </div>
@@ -387,9 +420,29 @@ function drawThumb(canvas, url, cols, rows) {
   img.src = url + "?t=" + Date.now();
 }
 
+function applyUiMode(mode) {
+  const isDev = mode === "developer";
+  document.body.classList.toggle("dev-mode", isDev);
+  const bBtn = document.getElementById("modeBasicBtn");
+  const dBtn = document.getElementById("modeDevBtn");
+  if (bBtn) bBtn.classList.toggle("active", !isDev);
+  if (dBtn) dBtn.classList.toggle("active", isDev);
+}
+
+async function setUiMode(mode) {
+  applyUiMode(mode);
+  if (state && state.config) {
+    state.config.ui_mode = mode;
+    lastRenderedConfigJson = JSON.stringify({ config: state.config, update: state.update });
+  }
+  await api("/api/settings", "POST", { ui_mode: mode });
+  showToast(mode === "developer" ? "Developer mode enabled" : "Basic mode enabled");
+}
+
 function renderState(forceFull = true) {
   if (!state) return;
   const cfg = state.config;
+  applyUiMode(cfg.ui_mode || "basic");
   const activePet = state.pets.find(p => p.pet_id === cfg.active_pet_id) || state.pets[0];
   document.getElementById("liveStatus").textContent = state.statusLabel || "Idle";
   document.getElementById("hideBtn").textContent = cfg.hidden ? "Show Pet" : "Hide Pet";

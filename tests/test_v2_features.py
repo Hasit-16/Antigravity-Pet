@@ -120,13 +120,16 @@ class V2FeaturesTests(unittest.TestCase):
                     self.assertIn("Antigravity Pet Manager", html)
                     self.assertIn("Eye Tracking", html)
                     self.assertIn("Snap near Corner", html)
+                    self.assertIn('id="modeBasicBtn"', html)
+                    self.assertIn('id="modeDevBtn"', html)
+                    self.assertEqual(cfg.ui_mode, "basic")
                     self.assertIn('id="vSize" type="number"', html)
                     self.assertNotIn("Follow Antigravity Corner", html)
                     self.assertNotIn("2x Edge Smoothing", html)
 
                     req = urllib.request.Request(
                         f"http://127.0.0.1:{port}/api/settings",
-                        data=json.dumps({"frame_width": 160, "visibility_mode": "antigravity_only", "follow_ide": True}).encode("utf-8"),
+                        data=json.dumps({"frame_width": 160, "visibility_mode": "antigravity_only", "follow_ide": True, "ui_mode": "developer"}).encode("utf-8"),
                         headers={"Content-Type": "application/json"},
                         method="POST",
                     )
@@ -136,6 +139,7 @@ class V2FeaturesTests(unittest.TestCase):
                     self.assertEqual(cfg.frame_width, 160)
                     self.assertEqual(cfg.visibility_mode, "antigravity_only")
                     self.assertTrue(cfg.follow_ide)
+                    self.assertEqual(cfg.ui_mode, "developer")
                     self.assertIn("reload_config", reloads)
 
                     req_pet = urllib.request.Request(

@@ -65,6 +65,7 @@ class PetConfig:
     autostart: bool = False
     edge_smoothing: bool = True
     look_timeout_s: float = 20.0
+    ui_mode: str = "basic"  # "basic" | "developer"
     timing_overrides: dict[str, list[int]] = field(default_factory=dict)
 
     @classmethod

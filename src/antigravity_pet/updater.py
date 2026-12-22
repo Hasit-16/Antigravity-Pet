@@ -3,16 +3,22 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import subprocess
 import sys
+import threading
+import urllib.error
+import urllib.request
 from pathlib import Path
+from typing import Callable
 
 from .config import project_root
 from .hooks import resolve_pythonw
 
 CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 DETACHED_PROCESS = 0x00000008 if os.name == "nt" else 0
+DEFAULT_UPDATE_SSE_URL = "https://ntfy.sh/antigravity-pet-hasit-16-updates/sse"
 
 
 def _run_quiet(args: list[str], cwd: Path, timeout_s: float) -> subprocess.CompletedProcess[str]:
@@ -156,3 +162,59 @@ def launch_restarted_pet(repo_dir: Path | None = None, delay_s: float = 0.6) -> 
         creationflags=DETACHED_PROCESS | CREATE_NO_WINDOW,
         close_fds=True,
     )
+
+
+def _is_push_message_line(line: str) -> bool:
+    """Return True when an SSE `data:` line represents an actual push notification."""
+    if not line.startswith("data:"):
+        return False
+    raw = line[5:].strip()
+    if not raw:
+        return False
+    try:
+        parsed = json.loads(raw)
+        if isinstance(parsed, dict):
+            ev = parsed.get("event", "")
+            # ntfy sends "open" and "keepalive" control frames; only "message" is a push.
+            if ev in ("open", "keepalive"):
+                return False
+            return ev == "message" or "message" in parsed or "commit" in parsed
+    except json.JSONDecodeError:
+        pass
+    return True
+
+
+def listen_for_update_events(
+    on_push: Callable[[], object],
+    stop_event: threading.Event,
+    sse_url: str | None = None,
+) -> None:
+    """Passively wait on an SSE stream and invoke `on_push` when a repo push arrives."""
+    url = sse_url or os.environ.get("ANTIGRAVITY_PET_UPDATE_SSE_URL") or DEFAULT_UPDATE_SSE_URL
+    if not url or url.lower() == "off":
+        return
+
+    backoff_s = 5.0
+    while not stop_event.is_set():
+        try:
+            req = urllib.request.Request(
+                url,
+                headers={"Accept": "text/event-stream", "User-Agent": "AntigravityPet/1.0"},
+            )
+            with urllib.request.urlopen(req, timeout=90) as resp:
+                backoff_s = 5.0
+                for raw_line in resp:
+                    if stop_event.is_set():
+                        return
+                    line = raw_line.decode("utf-8", errors="ignore").strip()
+                    if _is_push_message_line(line):
+                        try:
+                            on_push()
+                        except Exception:
+                            pass
+        except (OSError, urllib.error.URLError, TimeoutError):
+            pass
+
+        if stop_event.wait(backoff_s):
+            return
+        backoff_s = min(60.0, backoff_s * 2.0)

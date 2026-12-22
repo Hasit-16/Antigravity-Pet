@@ -1,0 +1,19 @@
+name: Notify Pet Update
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send update ping to SSE relay
+        env:
+          NOTIFY_TOPIC: ${{ vars.PET_NOTIFY_TOPIC || 'antigravity-pet-hasit-16-updates' }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          curl -fsS -X POST "https://ntfy.sh/${NOTIFY_TOPIC}" \
+            -H "Title: Antigravity Pet Update" \
+            -d "commit:${COMMIT_SHA}"

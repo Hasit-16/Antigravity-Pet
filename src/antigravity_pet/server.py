@@ -18,7 +18,7 @@ from .config import PetConfig, config_dir
 from .pet_manager_ui import PET_MANAGER_HTML
 from .pets import PetLibrary
 from .state_machine import PetStateMachine
-from .updater import check_for_updates, launch_restarted_pet, pull_updates
+from .updater import check_for_updates, launch_restarted_pet, listen_for_update_events, pull_updates
 
 
 def runtime_file_path() -> Path:
@@ -44,6 +44,7 @@ class PetHTTPServer:
         self._pets = pet_library or PetLibrary()
         self._server: ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
+        self._stop_event = threading.Event()
         self.actual_port: int = port
         self._update_status: dict = {
             "checked": False,
@@ -260,13 +261,20 @@ class PetHTTPServer:
 
         self.actual_port = int(self._server.server_address[1])
         self._write_runtime_file()
+        self._stop_event.clear()
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
         self._thread.start()
         threading.Thread(target=_refresh_update_status, daemon=True).start()
+        threading.Thread(
+            target=listen_for_update_events,
+            args=(_refresh_update_status, self._stop_event),
+            daemon=True,
+        ).start()
         return self.actual_port
 
     def stop(self) -> None:
         """Stop the HTTP server and remove runtime metadata."""
+        self._stop_event.set()
         if self._server is not None:
             self._server.shutdown()
             self._server.server_close()

@@ -187,7 +187,7 @@ PET_MANAGER_HTML = r"""<!doctype html>
           <h2>Pet Library</h2>
           <div class="muted">Switch pets anytime or upload a custom PNG / SVG sprite sheet (stored locally without chat compression).</div>
         </div>
-        <button class="primary" onclick="openDrawer()">+ Add / Edit Pet</button>
+        <button class="primary dev-only" onclick="openDrawer()">+ Add / Edit Pet</button>
       </div>
       <div id="petList" class="pet-list"></div>
 
